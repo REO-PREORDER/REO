@@ -1330,13 +1330,28 @@ function formatImageUrl(url) {
         // 💡 關鍵：呼叫我們的過濾、排序與渲染函式！
         renderTodayGroups();
         renderGroupsList();
+
+        // ✅ 檢查網址是否帶了 ?id= 或 ?group=，交由 selectGroup 判斷是否已結單
+        const urlParams = new URLSearchParams(window.location.search);
+        const targetGroupId = urlParams.get('id');
+        const targetGroupName = urlParams.get('group');
+
+        if (targetGroupId || targetGroupName) {
+          const matchedGroup = groupsData.find(g =>
+            (targetGroupId && String(g.id) === String(targetGroupId)) ||
+            (targetGroupName && g["團務名稱"] === decodeURIComponent(targetGroupName))
+          );
+
+          if (matchedGroup) {
+            await selectGroup(matchedGroup["團務名稱"]);
+          } else {
+            alert("找不到此預購團務，將返回團務列表。");
+            if (typeof backToGroupList === 'function') {
+              backToGroupList();
+            }
+          }
+        }
       } else {
-        container.innerHTML = "<p style='text-align:center; color:#aaa;'>目前沒有進行中的團務。</p>";
-      }
-    } catch (err) {
-      container.innerHTML = "<p style='color:#f87171; text-align:center;'>載入團務失敗。</p>";
-    }
-  }
 
 async function selectGroup(groupName, isExpired) {
   // 先找出當前團務的物件
@@ -2023,65 +2038,6 @@ function renderCustomerOrders() {
 
   searchResult.innerHTML = html;
 }
-// 載入餘量團務
-  async function loadSurplusGroups() {
-    let container = document.getElementById('surplusGroupList');
-    container.innerHTML = "載入餘量團務中...";
-
-    try {
-      const { data: surplusProducts, error: prodErr } = await db
-        .from('products')
-        .select('團務名稱')
-        .gt('餘量', 0);
-
-      if (prodErr) throw prodErr;
-
-      if (!surplusProducts || surplusProducts.length === 0) {
-        container.innerHTML = "<p style='color:#aaa; font-size:13px;'>目前沒有任何有餘量的團務囉！</p>";
-        document.getElementById('surplusProductList').innerHTML = "";
-        return;
-      }
-
-      const validGroupNames = [...new Set(surplusProducts.map(p => p["團務名稱"]))];
-
-      const { data: groups, error: groupErr } = await db
-        .from('groups')
-        .select('*')
-        .in('團務名稱', validGroupNames);
-
-      if (groupErr) throw groupErr;
-
-      if (groups && groups.length > 0) {
-        let html = "<p style='color:#aaa; font-size:13px; margin-bottom:12px;'>請選擇要查看餘量的團務：</p>";
-        
-        // 🔲 使用 Grid 網格排版，一排兩個 (grid-template-columns: 1fr 1fr)
-        html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">`;
-        
-        groups.forEach(g => {
-          let groupImgUrl = g["圖片"] || "";
-          
-          let imgHtml = groupImgUrl 
-            ? `<div style="width: 100%; height: 100px; background: #121212; border-radius: 4px; overflow: hidden; margin-bottom: 6px;">
-                 <img src="${formatImageUrl(groupImgUrl)}" alt="${g["團務名稱"]}" style="width: 100%; height: 100%; object-fit: contain;" onerror="this.parentElement.style.display='none';">
-               </div>`
-            : "";
-
-          html += `<div onclick="selectAndHideOtherGroups('${g["團務名稱"]}')" style="background:#242424; border:1px solid #444; border-radius:8px; padding:8px; cursor:pointer; text-align:center; transition:0.2s;">
-            ${imgHtml}
-            <div style="font-weight: bold; color: #fff; font-size: 12px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${g["團務名稱"]}</div>
-          </div>`;
-        });
-        
-        html += `</div>`;
-        container.innerHTML = html;
-        document.getElementById('surplusProductList').innerHTML = "";
-      } else {
-        container.innerHTML = "<p style='color:#aaa; font-size:13px;'>目前沒有任何有餘量的團務囉！</p>";
-      }
-    } catch (err) {
-      container.innerHTML = "<p style='color:#f87171;'>載入失敗：" + err.message + "</p>";
-    }
-  }
 // 1. 載入所有有餘量的團務清單
   async function loadSurplusGroups() {
     let container = document.getElementById('surplusGroupList');
