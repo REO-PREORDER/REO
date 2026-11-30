@@ -1373,17 +1373,32 @@ async function selectGroup(groupName, isExpired) {
     isExpired = Boolean(currentGroupObj["isExpired"] || currentGroupObj["已結單"] || currentGroupObj["狀態"] === "已結單" || isTimeExpired);
   }
 
-  if (isExpired) { 
-    alert("此團務已結單，無法再進行預購！"); 
-    // 如果是從網址直接進來發現已結單，導回團務列表
-    if (document.getElementById('groupListView')) {
-      document.getElementById('groupListView').style.display = 'block';
-    }
-    if (document.getElementById('productOrderView')) {
-      document.getElementById('productOrderView').style.display = 'none';
-    }
-    return; 
+ let lastExpiredAlertKey = "";
+let lastExpiredAlertTime = 0;
+
+if (isExpired) {
+  const now = Date.now();
+  const alertKey = String(groupName || "");
+
+  // 1.5 秒內針對同一團重複觸發已結單時，只跳一次 alert
+  if (!(lastExpiredAlertKey === alertKey && now - lastExpiredAlertTime < 1500)) {
+    lastExpiredAlertKey = alertKey;
+    lastExpiredAlertTime = now;
+    alert("此團務已結單，無法再進行預購！");
   }
+
+  // 如果是從網址直接進來發現已結單，導回團務列表並清掉網址參數
+  if (document.getElementById('groupListView')) {
+    document.getElementById('groupListView').style.display = 'block';
+  }
+  if (document.getElementById('productOrderView')) {
+    document.getElementById('productOrderView').style.display = 'none';
+  }
+  if (window.location.search) {
+    history.replaceState({}, '', window.location.pathname);
+  }
+  return;
+}
   
   selectedGroupName = groupName;
   document.getElementById('groupListView').style.display = 'none';
