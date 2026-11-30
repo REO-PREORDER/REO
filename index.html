@@ -1301,57 +1301,66 @@ function formatImageUrl(url) {
   }
 
   // 載入團務列表
-  async function loadGroupList() {
-    const container = document.getElementById('groupCardsContainer');
-    if (!container) return;
-    try {
-      const { data: groups, error } = await db.from('groups').select('*');
-      if (error) throw error;
-      groupsData = groups || [];
+async function loadGroupList() {
+  const container = document.getElementById('groupCardsContainer');
+  if (!container) return;
 
-      let adminGroupSelect = document.getElementById('adminTargetGroup');
-      let adminStatsGroup = document.getElementById('adminStatsGroup');
-      if (adminGroupSelect) adminGroupSelect.innerHTML = "";
-      if (adminStatsGroup) adminStatsGroup.innerHTML = "<option value=''>請選擇團務</option>";
+  try {
+    const { data: groups, error } = await db.from('groups').select('*');
+    if (error) throw error;
+    groupsData = groups || [];
 
-      if (groupsData.length > 0) {
-        let selectHtml = "<option value=''>請選擇團務</option>";
-        let statsHtml = "<option value=''>請選擇團務</option>";
-        
-        groupsData.forEach(g => {
-          let gName = g["團務名稱"];
-          selectHtml += `<option value="${gName}">${gName}</option>`;
-          statsHtml += `<option value="${gName}">${gName}</option>`;
-        });
+    let adminGroupSelect = document.getElementById('adminTargetGroup');
+    let adminStatsGroup = document.getElementById('adminStatsGroup');
+    if (adminGroupSelect) adminGroupSelect.innerHTML = "";
+    if (adminStatsGroup) adminStatsGroup.innerHTML = "<option value=''>請選擇團務</option>";
 
-        if (adminGroupSelect) adminGroupSelect.innerHTML = selectHtml;
-        if (adminStatsGroup) adminStatsGroup.innerHTML = statsHtml;
+    if (groupsData.length > 0) {
+      let selectHtml = "<option value=''>請選擇團務</option>";
+      let statsHtml = "<option value=''>請選擇團務</option>";
 
-        // 💡 關鍵：呼叫我們的過濾、排序與渲染函式！
-        renderTodayGroups();
-        renderGroupsList();
+      groupsData.forEach(g => {
+        let gName = g["團務名稱"];
+        selectHtml += `<option value="${gName}">${gName}</option>`;
+        statsHtml += `<option value="${gName}">${gName}</option>`;
+      });
 
-        // ✅ 檢查網址是否帶了 ?id= 或 ?group=，交由 selectGroup 判斷是否已結單
-        const urlParams = new URLSearchParams(window.location.search);
-        const targetGroupId = urlParams.get('id');
-        const targetGroupName = urlParams.get('group');
+      if (adminGroupSelect) adminGroupSelect.innerHTML = selectHtml;
+      if (adminStatsGroup) adminStatsGroup.innerHTML = statsHtml;
 
-        if (targetGroupId || targetGroupName) {
-          const matchedGroup = groupsData.find(g =>
-            (targetGroupId && String(g.id) === String(targetGroupId)) ||
-            (targetGroupName && g["團務名稱"] === decodeURIComponent(targetGroupName))
-          );
+      renderTodayGroups();
+      renderGroupsList();
 
-          if (matchedGroup) {
-            await selectGroup(matchedGroup["團務名稱"]);
-          } else {
-            alert("找不到此預購團務，將返回團務列表。");
-            if (typeof backToGroupList === 'function') {
-              backToGroupList();
-            }
+      // 檢查網址是否帶了 ?id= 或 ?group=，交由 selectGroup 判斷是否已結單
+      const urlParams = new URLSearchParams(window.location.search);
+      const targetGroupId = urlParams.get('id');
+      const targetGroupName = urlParams.get('group');
+
+      if (targetGroupId || targetGroupName) {
+        const matchedGroup = groupsData.find(g =>
+          (targetGroupId && String(g.id) === String(targetGroupId)) ||
+          (targetGroupName && g["團務名稱"] === decodeURIComponent(targetGroupName))
+        );
+
+        if (matchedGroup) {
+          await selectGroup(matchedGroup["團務名稱"]);
+        } else {
+          alert("找不到此預購團務，將返回團務列表。");
+          if (typeof backToGroupList === 'function') {
+            backToGroupList();
           }
         }
-      } else {
+      }
+    } else {
+      container.style.display = "block";
+      container.innerHTML = "<p style='text-align:center; color:#aaa;'>目前沒有進行中的團務。</p>";
+    }
+  } catch (err) {
+    console.error("載入團務失敗：", err);
+    container.style.display = "block";
+    container.innerHTML = "<p style='color:#f87171; text-align:center;'>載入團務失敗。</p>";
+  }
+}
 
 async function selectGroup(groupName, isExpired) {
   // 先找出當前團務的物件
