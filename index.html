@@ -1751,38 +1751,61 @@ function closeLightbox() {
     checkCanSubmit();
   }
 
-  function updateCartSummary() {
-    let cartBox = document.getElementById('cartSummaryBox');
-    let cartItemsList = document.getElementById('cartItemsList');
-    let cartItemCount = document.getElementById('cartItemCount');
-    let cartTotalPrice = document.getElementById('cartTotalPrice');
-    if (!cartBox) return;
+function removeCartItem(index) {
+  orderQuantities[index] = 0;
 
-    let html = "", totalCount = 0, totalPrice = 0;
-    currentProducts.forEach((p, index) => {
-      let qty = orderQuantities[index] || 0;
-      if (qty > 0) {
-        totalCount += qty;
-        let subtotal = qty * p["單價"];
-        totalPrice += subtotal;
-        let category = p["商品分類"] || "";
-        let displayName = category ? `[${category}] ${p["商品名稱"]}` : p["商品名稱"];
-        html += `<div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px;">
-                  <span>${displayName} x ${qty}</span>
-                  <span style="color: #f87171; font-weight: bold;">$${subtotal}</span>
-                 </div>`;
-      }
-    });
-
-    if (totalCount > 0) {
-      cartBox.style.display = 'block';
-      cartItemsList.innerHTML = html;
-      cartItemCount.innerText = `(${totalCount}件)`;
-      cartTotalPrice.innerText = `$${totalPrice}`;
-    } else {
-      cartBox.style.display = 'none';
-    }
+  // 同步更新商品卡片上的數量顯示
+  const displayElem = document.getElementById('qty_val_' + index);
+  if (displayElem) {
+    displayElem.innerText = 0;
   }
+
+  updateCartSummary();
+  checkCanSubmit();
+}
+
+function updateCartSummary() {
+  let cartBox = document.getElementById('cartSummaryBox');
+  let cartItemsList = document.getElementById('cartItemsList');
+  let cartItemCount = document.getElementById('cartItemCount');
+  let cartTotalPrice = document.getElementById('cartTotalPrice');
+  if (!cartBox) return;
+
+  let html = "", totalCount = 0, totalPrice = 0;
+
+  currentProducts.forEach((p, index) => {
+    let qty = orderQuantities[index] || 0;
+    if (qty > 0) {
+      totalCount += qty;
+      let subtotal = qty * p["單價"];
+      totalPrice += subtotal;
+      let category = p["商品分類"] || "";
+      let displayName = category ? `[${category}] ${p["商品名稱"]}` : p["商品名稱"];
+
+      html += `
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px dashed #27272a;">
+          <span style="flex: 1; line-height: 1.4;">${displayName} x ${qty}</span>
+          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+            <span style="color: #f87171; font-weight: bold;">$${subtotal}</span>
+            <button type="button" onclick="removeCartItem(${index})" title="移除此商品" style="background: #3f1d1d; color: #f87171; border: 1px solid #7f1d1d; border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; line-height: 1.2;">✕</button>
+          </div>
+        </div>
+      `;
+    }
+  });
+
+  if (totalCount > 0) {
+    cartBox.style.display = 'block';
+    cartItemsList.innerHTML = html;
+    cartItemCount.innerText = `(${totalCount}件)`;
+    cartTotalPrice.innerText = `$${totalPrice}`;
+  } else {
+    cartBox.style.display = 'none';
+    cartItemsList.innerHTML = "";
+    cartItemCount.innerText = "(0件)";
+    cartTotalPrice.innerText = "$0";
+  }
+}
 
   function checkCanSubmit() {
     let agree = document.getElementById('agreeTerms').checked;
