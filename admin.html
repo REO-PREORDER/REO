@@ -1619,9 +1619,16 @@ async function exportGroupManualCSV(groupName) {
         }
       }
 
-      if (Array.isArray(itemsList) && itemsList.length > 0) {
+if (Array.isArray(itemsList) && itemsList.length > 0) {
         itemsList.forEach(item => {
-          const itemName = item.name || item['商品名稱'] || item['商品'] || '未知商品';
+          const rawName = String(item.name || item['商品名稱'] || item['商品'] || '未知商品').trim();
+          const cleanGroupPrefix = String(groupName || '').replace(/\s*\(餘量認領\)/g, '').trim();
+
+          // 如果商品名稱開頭還沒包含團務名稱，就在前面加上團務名稱
+          const itemName = (cleanGroupPrefix && !rawName.startsWith(cleanGroupPrefix))
+            ? `${cleanGroupPrefix} ${rawName}`
+            : rawName;
+
           const qty = Number(item.qty || item['數量'] || 1);
           const price = Number(item.price || item['單價'] || 0);
 
