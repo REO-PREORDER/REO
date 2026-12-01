@@ -1639,14 +1639,14 @@ async function exportGroupManualCSV(groupName) {
             : rawName;
 
           const qty = Number(item.qty || item['數量'] || 1);
-          const price = Number(item.price || item['單價'] || 0);
+const price = Number(item.price || item['單價'] || 0);
 
-          csv += [
-            escapeCsv(buyerName),
-            escapeCsv(finalProductName),
-            escapeCsv(qty),
-            escapeCsv(price > 0 ? `$${price.toLocaleString()}` : "")
-          ].join(",") + "\n";
+csv += [
+  escapeCsv(buyerName),
+  escapeCsv(finalProductName),
+  escapeCsv(qty),
+  escapeCsv(price > 0 ? price : "")
+].join(",") + "\n";
         });
       } else {
         csv += [
