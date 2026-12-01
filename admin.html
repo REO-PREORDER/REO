@@ -790,12 +790,13 @@ function renderGroupManageTable() {
                 <td style="padding: 12px; text-align: center;">${countDisplay}</td>
                 <td style="padding: 12px; text-align: center;">
                     <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
-                        <button onclick="toggleInlineEdit('${g.id}')" style="background: #3b82f6; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">✏️ 編輯團務</button>
-                        <button onclick="toggleInlineProducts('${g.id}', '${safeName}')" style="background: #8b5cf6; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">🛍️ 管理商品</button>
-                        <button onclick="exportGroupSpecificCSV('${safeName}', 'buyer')" style="background: #059669; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">📥 名單</button>
-                        <button onclick="exportGroupSpecificCSV('${safeName}', 'summary')" style="background: #d97706; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">📊 總表</button>
-                        <button onclick="${closeAction}" style="background: ${closeBtnBg}; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">${closeBtnText}</button>
-                    </div>
+  <button onclick="toggleInlineEdit('${g.id}')" style="background: #3b82f6; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">✏️ 編輯團務</button>
+  <button onclick="toggleInlineProducts('${g.id}', '${safeName}')" style="background: #8b5cf6; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">🛍️ 管理商品</button>
+  <button onclick="exportGroupSpecificCSV('${safeName}', 'buyer')" style="background: #059669; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">📥 名單</button>
+  <button onclick="exportGroupSpecificCSV('${safeName}', 'summary')" style="background: #d97706; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">📊 總表</button>
+  <button onclick="exportGroupManualCSV('${safeName}')" style="background: #b45309; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">📝 手動</button>
+  <button onclick="${closeAction}" style="background: ${closeBtnBg}; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold;">${closeBtnText}</button>
+</div>
                 </td>
             </tr>
             <!-- 共用的內嵌展開列（可用於編輯、管理商品、或直接檢視該團訂單） -->
@@ -1576,7 +1577,89 @@ function openProductEditModal(groupName) {
     alert("已選取「" + groupName + "」，請前往商品編輯區進行修改。");
 }
 window.openProductEditModal = openProductEditModal;
+// 📝 團務管理「快捷操作」用：依指定團務匯出「名稱,商品,數量,單價」手動登記格式 CSV
+async function exportGroupManualCSV(groupName) {
+  try {
+    const cleanTargetGroup = String(groupName || '').replace(/\s*\(餘量認領\)/g, '').trim();
+    const { data: allOrders, error } = await db
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: true });
 
+    if (error) throw error;
+
+    const orders = (allOrders || []).filter(o => {
+      const status = String(o['處理狀態'] || o.status || '').trim();
+      if (status === '已取消') return false;
+
+      const oGroup = String(o['團務名稱'] || '').trim();
+      const cleanGroup = oGroup.replace(/\s*\(餘量認領\)/g, '').trim();
+      return oGroup === groupName || cleanGroup === cleanTargetGroup;
+    });
+
+    if (orders.length === 0) {
+      alert(`「${groupName}」目前沒有任何有效的訂單紀錄可供匯出！`);
+      return;
+    }
+
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+    let csv = `${escapeCsv(groupName)}\n`;
+    csv += `名稱,商品,數量,單價\n`;
+
+    orders.forEach(ord => {
+      const buyerName = ord['買家名稱'] || ord.buyer_name || ord['姓名'] || '未填寫';
+
+      let itemsList = ord['訂單內容'] !== undefined ? ord['訂單內容'] : ord['商品明細'];
+      if (typeof itemsList === 'string') {
+        try {
+          itemsList = JSON.parse(itemsList || '[]');
+        } catch (e) {
+          itemsList = [];
+        }
+      }
+
+      if (Array.isArray(itemsList) && itemsList.length > 0) {
+        itemsList.forEach(item => {
+          const itemName = item.name || item['商品名稱'] || item['商品'] || '未知商品';
+          const qty = Number(item.qty || item['數量'] || 1);
+          const price = Number(item.price || item['單價'] || 0);
+
+          csv += [
+            escapeCsv(buyerName),
+            escapeCsv(itemName),
+            escapeCsv(qty),
+            escapeCsv(price > 0 ? `$${price.toLocaleString()}` : "")
+          ].join(",") + "\n";
+        });
+      } else {
+        csv += [
+          escapeCsv(buyerName),
+          escapeCsv("（無商品明細）"),
+          escapeCsv(0),
+          escapeCsv("")
+        ].join(",") + "\n";
+      }
+    });
+
+    const today = new Date().toISOString().split('T')[0];
+    const fileName = `手動登記_${groupName}_${today}.csv`;
+
+    if (typeof downloadCSV === 'function') {
+      downloadCSV(fileName, csv);
+    } else {
+      const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = fileName;
+      link.click();
+    }
+  } catch (err) {
+    console.error("匯出團務手動登記格式失敗：", err);
+    alert("匯出失敗：" + err.message);
+  }
+}
+window.exportGroupManualCSV = exportGroupManualCSV;
 // 5. 匯出指定團務的名單或總表 (已過濾已取消訂單 + 避免跨團參雜)
 async function exportGroupSpecificCSV(groupName, type) {
   try {
