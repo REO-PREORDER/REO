@@ -1442,6 +1442,100 @@ async function exportSummaryCSV(groupName, orders) {
     exportToCSV(summaryArray, `${groupName}_商品統計總表(含金額).csv`);
 }
 window.exportSummaryCSV = exportSummaryCSV;
+
+    // 📝 匯出手動登記格式 CSV（欄位：名稱,商品,數量,單價）
+async function exportManualFormatCSV() {
+  const selectEl = document.getElementById('exportGroupSelect');
+  const selectedGroup = selectEl ? selectEl.value.replace(/\r?\n|\r/g, '').trim() : "ALL";
+
+  try {
+    const { data: allOrders, error } = await db
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (error || !allOrders || allOrders.length === 0) {
+      alert("目前 orders 資料表中沒有任何訂單！");
+      return;
+    }
+
+    const validOrders = allOrders.filter(ord => {
+      const status = String(ord['處理狀態'] || ord.status || '已成立').trim();
+      if (status === '已取消') return false;
+      if (selectedGroup === "ALL") return true;
+
+      const gName = String(ord['團務名稱'] || ord.group_name || ord['團名'] || '')
+        .replace(/\r?\n|\r/g, '')
+        .trim();
+      return gName === selectedGroup;
+    });
+
+    if (validOrders.length === 0) {
+      alert(`在「${selectedGroup}」團務下找不到有效的訂單紀錄！`);
+      return;
+    }
+
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const titleHeader = selectedGroup === "ALL" ? "全部團務手動登記彙整" : selectedGroup;
+
+    let csv = `${escapeCsv(titleHeader)}\n`;
+    csv += `名稱,商品,數量,單價\n`;
+
+    validOrders.forEach(ord => {
+      const buyerName = ord['買家名稱'] || ord.buyer_name || ord['姓名'] || '未填寫';
+
+      let itemsList = ord['訂單內容'] || ord.items || ord['商品列表'] || [];
+      if (typeof itemsList === 'string') {
+        try {
+          itemsList = JSON.parse(itemsList);
+        } catch (e) {
+          itemsList = [];
+        }
+      }
+
+      if (Array.isArray(itemsList) && itemsList.length > 0) {
+        itemsList.forEach(item => {
+          const itemName = item.name || item['商品名稱'] || '未知商品';
+          const qty = Number(item.qty || item['數量'] || 1);
+          const price = Number(item.price || item['單價'] || 0);
+
+          csv += [
+            escapeCsv(buyerName),
+            escapeCsv(itemName),
+            escapeCsv(qty),
+            escapeCsv(price > 0 ? `$${price.toLocaleString()}` : "")
+          ].join(",") + "\n";
+        });
+      } else {
+        csv += [
+          escapeCsv(buyerName),
+          escapeCsv("（無商品明細）"),
+          escapeCsv(0),
+          escapeCsv("")
+        ].join(",") + "\n";
+      }
+    });
+
+    const today = new Date().toISOString().split('T')[0];
+    const fileName = selectedGroup === "ALL"
+      ? `手動登記格式_全部團務_${today}.csv`
+      : `手動登記格式_${selectedGroup}_${today}.csv`;
+
+    if (typeof downloadCSV === 'function') {
+      downloadCSV(fileName, csv);
+    } else {
+      const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = fileName;
+      link.click();
+    }
+  } catch (err) {
+    console.error("匯出手動登記格式失敗：", err);
+    alert("匯出失敗：" + err.message);
+  }
+}
+window.exportManualFormatCSV = exportManualFormatCSV;
     
 // 簡易 CSV 匯出輔助函式 (自動加 UTF-8 BOM 避免 Excel 亂碼)
 function exportToCSV(dataArray, filename) {
