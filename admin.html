@@ -1778,16 +1778,31 @@ csv += [
 }
 window.exportGroupManualCSV = exportGroupManualCSV;
     
-// 5. 匯出指定團務的名單或總表 (已過濾已取消訂單 + 避免跨團參雜)
+// 5. 匯出指定團務的名單或總表 (突破1000筆上限 + 已過濾已取消訂單 + 避免跨團參雜)
 async function exportGroupSpecificCSV(groupName, type) {
   try {
     const cleanTargetGroup = String(groupName || '').replace(/\s*\(餘量認領\)/g, '').trim();
 
-    const { data: allOrders, error } = await db.from('orders').select('*');
-    if (error) throw error;
+    // 分頁撈取 orders，突破 Supabase 單次 1000 筆上限
+    let allOrders = [];
+    let from = 0;
+    const step = 1000;
+    while (true) {
+      const { data, error } = await db
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .range(from, from + step - 1);
+
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      allOrders = allOrders.concat(data);
+      if (data.length < step) break;
+      from += step;
+    }
 
     // 1. 嚴格只抓該團（含餘量認領同團）且未取消的訂單
-    const orders = (allOrders || []).filter(o => {
+    const orders = allOrders.filter(o => {
       const status = String(o['處理狀態'] || '').trim();
       if (status === '已取消') return false;
 
