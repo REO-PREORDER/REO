@@ -1355,71 +1355,97 @@ function openProductEditModal(groupName) {
 }
 window.openProductEditModal = openProductEditModal;
     
-// 📊 升級版：商品統計總表 CSV 匯出邏輯（包含團務名稱、單價、總預購數量與預估總金額）
+// 📊 升級版：商品統計總表 CSV 匯出邏輯（完整撈取 + 排除已取消 + 精準加總）
 async function exportSummaryCSV(groupName, orders) {
     let summary = {}; // 用來記錄 { '商品名稱': { qty: 總數量, price: 單價 } }
-    
+    const rawTarget = String(groupName || '').replace(/\r?\n|\r/g, '').trim();
+    const cleanTarget = rawTarget.replace(/\s*\(餘量認領\)/g, '').trim();
+
     let targetOrders = orders;
     if (!targetOrders) {
-        const { data: allOrders } = await db.from('orders').select('*');
-        targetOrders = (allOrders || []).filter(o => {
-            let oGroup = String(o['團務名稱'] || '').trim();
+        // 1. 分頁撈取 orders，避免超過 Supabase 預設 1000 筆上限漏單
+        let allOrders = [];
+        let from = 0;
+        const step = 1000;
+        while (true) {
+            const { data, error } = await db
+                .from('orders')
+                .select('*')
+                .order('created_at', { ascending: true })
+                .range(from, from + step - 1);
+
+            if (error) {
+                alert('讀取訂單失敗：' + error.message);
+                return;
+            }
+            if (!data || data.length === 0) break;
+            allOrders = allOrders.concat(data);
+            if (data.length < step) break;
+            from += step;
+        }
+
+        targetOrders = allOrders.filter(o => {
+            let oGroup = String(o['團務名稱'] || o['group_name'] || '').replace(/\r?\n|\r/g, '').trim();
             let cleanGroup = oGroup.replace(/\s*\(餘量認領\)/g, '').trim();
-            if (oGroup === groupName || cleanGroup === groupName) return true;
-            if (oGroup.includes(groupName) || groupName.includes(cleanGroup)) return true;
+            if (oGroup === rawTarget || cleanGroup === cleanTarget) return true;
+            if (cleanTarget && (oGroup.includes(cleanTarget) || cleanTarget.includes(cleanGroup))) return true;
             return false;
         });
     }
 
     targetOrders.forEach(o => {
         let status = String(o['處理狀態'] || o['status'] || '').trim();
-        // 嚴格限定：只統計「已成立」與「已變更」
-        if (status !== '已成立' && status !== '已變更') return;
-        
-        let oGroup = String(o['團務名稱'] || '').trim();
-        let isSurplus = oGroup.includes("餘量認領") || String(o['備註'] || '').includes("餘量認領");
+        // 只要不是「已取消」或「作廢」的有效訂單都納入統計（避免已到貨/已通知/空值被漏掉）
+        if (status === '已取消' || status === '作廢' || status === '取消') return;
 
-        let itemsRaw = o['訂單內容'] !== undefined ? o['訂單內容'] : o['商品明細'];
+        // 依序檢查所有可能存放明細的欄位，抓到有內容的那一個
+        const candidates = [o['訂單內容'], o['商品明細'], o['items'], o['商品列表']];
         let items = [];
-
-        try {
-            if (typeof itemsRaw === 'string') {
-                items = JSON.parse(itemsRaw || '[]');
-            } else if (Array.isArray(itemsRaw)) {
-                items = itemsRaw;
-            } else if (itemsRaw && typeof itemsRaw === 'object') {
-                items = [itemsRaw];
-            }
-        } catch (e) {
-            items = [];
-        }
-
-        if (Array.isArray(items)) {
-            items.forEach(item => {
-                let iCat = item.category || item['商品分類'] || '';
-                let iName = item.name || item['商品名稱'] || item['商品'] || item['title'] || '未知商品';
-                
-                // 組合帶有分類的商品名稱（支援餘量自動對應）
-                let pName = (iCat && !iName.startsWith('[')) ? `[${iCat}] ${iName}` : iName;
-                
-                let qty = Number(item['qty'] || item['數量'] || item['q'] || item['quantity'] || 1);
-                let price = Number(item['price'] || item['單價'] || 0);
-                
-                if (pName && !isNaN(qty)) {
-                    if (!summary[pName]) {
-                        summary[pName] = { qty: 0, price: price };
-                    }
-                    summary[pName].qty += qty;
-                    // 如果原本沒記錄到單價，用有抓到的單價補上
-                    if (!summary[pName].price && price) {
-                        summary[pName].price = price;
-                    }
+        for (let c of candidates) {
+            if (!c) continue;
+            let parsed = c;
+            if (typeof parsed === 'string') {
+                try {
+                    parsed = JSON.parse(parsed);
+                } catch (e) {
+                    parsed = [];
                 }
-            });
+            }
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                items = parsed;
+                break;
+            } else if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length > 0) {
+                items = [parsed];
+                break;
+            }
         }
+
+        items.forEach(item => {
+            let iCat = String(item.category || item['商品分類'] || item['分類'] || '').trim();
+            let iName = String(item.name || item['商品名稱'] || item['角色'] || item['商品'] || item['title'] || '')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+            if (!iName) return;
+
+            // 組合帶有分類的商品名稱
+            let pName = (iCat && !iName.startsWith('[')) ? `[${iCat}] ${iName}` : iName;
+
+            let qty = Number(item['qty'] ?? item['數量'] ?? item['q'] ?? item['quantity'] ?? 1);
+            let price = Number(item['price'] ?? item['單價'] ?? 0);
+
+            if (pName && !isNaN(qty) && qty > 0) {
+                if (!summary[pName]) {
+                    summary[pName] = { qty: 0, price: price };
+                }
+                summary[pName].qty += qty;
+                if (!summary[pName].price && price > 0) {
+                    summary[pName].price = price;
+                }
+            }
+        });
     });
 
-    // 轉換成符合截圖欄位格式的陣列
     let summaryArray = Object.keys(summary).map(pName => {
         let itemData = summary[pName];
         let totalQty = itemData.qty;
@@ -1427,7 +1453,7 @@ async function exportSummaryCSV(groupName, orders) {
         let estimatedTotal = unitPrice * totalQty;
 
         return {
-            '團務名稱': groupName,
+            '團務名稱': rawTarget,
             '商品名稱': pName,
             '單價': unitPrice,
             '總預購數量': totalQty,
@@ -1436,11 +1462,11 @@ async function exportSummaryCSV(groupName, orders) {
     });
 
     if (summaryArray.length === 0) {
-        alert(`「${groupName}」目前沒有任何「已成立」或「已變更」的有效訂單可供統計（包含餘量認領）！`);
+        alert(`「${rawTarget}」目前沒有任何有效訂單可供統計（包含餘量認領）！`);
         return;
     }
 
-    exportToCSV(summaryArray, `${groupName}_商品統計總表(含金額).csv`);
+    exportToCSV(summaryArray, `${rawTarget}_商品統計總表(含金額).csv`);
 }
 window.exportSummaryCSV = exportSummaryCSV;
 
