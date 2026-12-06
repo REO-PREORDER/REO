@@ -1355,7 +1355,7 @@ function openProductEditModal(groupName) {
 }
 window.openProductEditModal = openProductEditModal;
     
-// 📊 升級版：商品統計總表 CSV 匯出邏輯（完整撈取 + 排除已取消 + 精準加總）
+// 📊 升級版：商品統計總表 CSV 匯出邏輯（完整撈取 + 排除已取消 + 廣度抓齊所有角色/款式）
 async function exportSummaryCSV(groupName, orders) {
     let summary = {};
     const normalizeStr = (s) => String(s ?? '').replace(/\r?\n|\r/g, '').replace(/\s+/g, ' ').trim();
@@ -1398,7 +1398,7 @@ async function exportSummaryCSV(groupName, orders) {
     let skippedOrders = [];
     let skippedItems = [];
 
-    targetOrders.forEach((o, idx) => {
+    targetOrders.forEach(o => {
         const status = normalizeStr(o['處理狀態'] || o['status'] || '');
         if (status === '已取消' || status === '作廢' || status === '取消') {
             skippedOrders.push({ id: o.id, buyer: o['買家名稱'], status, reason: '狀態已取消' });
@@ -1410,7 +1410,6 @@ async function exportSummaryCSV(groupName, orders) {
         for (let c of candidates) {
             if (!c) continue;
             let parsed = c;
-            // 處理可能被 stringify 兩次的情況
             for (let k = 0; k < 2; k++) {
                 if (typeof parsed === 'string') {
                     try {
@@ -1434,24 +1433,62 @@ async function exportSummaryCSV(groupName, orders) {
             return;
         }
 
+        const isDebugOrder = String(o['id'] || o['訂單編號'] || '').includes('1009') ||
+                             String(o['買家名稱'] || '').includes('teddy_9.28');
+
         items.forEach(item => {
+            if (isDebugOrder) {
+                console.log('【#1009 原始 item】:', JSON.stringify(item));
+            }
+
             if (!item || typeof item !== 'object') {
                 skippedItems.push({ buyer: o['買家名稱'], item, reason: '非物件' });
                 return;
             }
 
             const iCat = normalizeStr(item.category || item['商品分類'] || item['分類'] || '');
-            let iName = normalizeStr(
-                item.name ||
-                item['商品名稱'] ||
-                item['角色'] ||
-                item['商品'] ||
-                item['title'] ||
-                item['label'] ||
-                item['item_name'] ||
-                item['variant'] ||
-                ''
-            );
+
+            // 廣度搜尋所有可能的名稱 / 角色 / 款式 / 選項欄位
+            const nameCandidates = [
+                item.name,
+                item['商品名稱'],
+                item['商品'],
+                item['角色'],
+                item['title'],
+                item['item_name'],
+                item['label'],
+                item.variant,
+                item['款式'],
+                item['可選款'],
+                item.option,
+                item['選項'],
+                item['規格'],
+                item.spec
+            ];
+
+            let uniqueParts = [];
+            nameCandidates.forEach(v => {
+                const s = normalizeStr(v);
+                if (s && !uniqueParts.some(existing => existing.includes(s))) {
+                    uniqueParts.push(s);
+                }
+            });
+
+            let iName = uniqueParts.join(' ').trim();
+
+            // 若上述常見鍵名都沒抓到，從物件其他文字欄位撈取名稱
+            if (!iName) {
+                const ignoreKeys = new Set([
+                    'qty', 'quantity', 'q', 'count', '數量',
+                    'price', '單價', 'subtotal', '小計', 'total', '總價',
+                    'category', '商品分類', '分類', 'id', 'img', 'image', 'url'
+                ]);
+                iName = Object.entries(item)
+                    .filter(([k, v]) => !ignoreKeys.has(String(k).toLowerCase()) && typeof v === 'string' && normalizeStr(v) !== '')
+                    .map(([, v]) => normalizeStr(v))
+                    .join(' ')
+                    .trim();
+            }
 
             if (!iName) {
                 skippedItems.push({ buyer: o['買家名稱'], item, reason: '商品名稱為空' });
@@ -1500,9 +1537,9 @@ async function exportSummaryCSV(groupName, orders) {
         alert(`「${rawTarget}」目前沒有任何有效訂單可供統計（包含餘量認領）！`);
         return;
     }
-console.log('【總表最終結果】共幾列:', summaryArray.length);
+
+    console.log('【總表最終結果】共幾列:', summaryArray.length);
     console.table(summaryArray);
-    exportToCSV(summaryArray, `${rawTarget}_商品統計總表(含金額).csv`);
     exportToCSV(summaryArray, `${rawTarget}_商品統計總表(含金額).csv`);
 }
 window.exportSummaryCSV = exportSummaryCSV;
