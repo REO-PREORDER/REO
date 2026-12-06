@@ -1357,13 +1357,13 @@ window.openProductEditModal = openProductEditModal;
     
 // 📊 升級版：商品統計總表 CSV 匯出邏輯（完整撈取 + 排除已取消 + 精準加總）
 async function exportSummaryCSV(groupName, orders) {
-    let summary = {}; // 用來記錄 { '商品名稱': { qty: 總數量, price: 單價 } }
-    const rawTarget = String(groupName || '').replace(/\r?\n|\r/g, '').trim();
-    const cleanTarget = rawTarget.replace(/\s*\(餘量認領\)/g, '').trim();
+    let summary = {};
+    const normalizeStr = (s) => String(s ?? '').replace(/\r?\n|\r/g, '').replace(/\s+/g, ' ').trim();
+    const rawTarget = normalizeStr(groupName);
+    const cleanTarget = rawTarget.replace(/\s*[\(（]\s*餘量認領\s*[\)）]\s*/g, '').trim();
 
     let targetOrders = orders;
     if (!targetOrders) {
-        // 1. 分頁撈取 orders，避免超過 Supabase 預設 1000 筆上限漏單
         let allOrders = [];
         let from = 0;
         const step = 1000;
@@ -1385,30 +1385,39 @@ async function exportSummaryCSV(groupName, orders) {
         }
 
         targetOrders = allOrders.filter(o => {
-            let oGroup = String(o['團務名稱'] || o['group_name'] || '').replace(/\r?\n|\r/g, '').trim();
-            let cleanGroup = oGroup.replace(/\s*\(餘量認領\)/g, '').trim();
-            if (oGroup === rawTarget || cleanGroup === cleanTarget) return true;
-            if (cleanTarget && (oGroup.includes(cleanTarget) || cleanTarget.includes(cleanGroup))) return true;
-            return false;
+            const oGroup = normalizeStr(o['團務名稱'] || o['group_name'] || o['團名'] || '');
+            const cleanOGroup = oGroup.replace(/\s*[\(（]\s*餘量認領\s*[\)）]\s*/g, '').trim();
+            return (
+                oGroup === rawTarget ||
+                cleanOGroup === cleanTarget ||
+                (cleanTarget.length >= 4 && (oGroup.includes(cleanTarget) || cleanOGroup.includes(cleanTarget)))
+            );
         });
     }
 
-    targetOrders.forEach(o => {
-        let status = String(o['處理狀態'] || o['status'] || '').trim();
-        // 只要不是「已取消」或「作廢」的有效訂單都納入統計（避免已到貨/已通知/空值被漏掉）
-        if (status === '已取消' || status === '作廢' || status === '取消') return;
+    let skippedOrders = [];
+    let skippedItems = [];
 
-        // 依序檢查所有可能存放明細的欄位，抓到有內容的那一個
+    targetOrders.forEach((o, idx) => {
+        const status = normalizeStr(o['處理狀態'] || o['status'] || '');
+        if (status === '已取消' || status === '作廢' || status === '取消') {
+            skippedOrders.push({ id: o.id, buyer: o['買家名稱'], status, reason: '狀態已取消' });
+            return;
+        }
+
         const candidates = [o['訂單內容'], o['商品明細'], o['items'], o['商品列表']];
         let items = [];
         for (let c of candidates) {
             if (!c) continue;
             let parsed = c;
-            if (typeof parsed === 'string') {
-                try {
-                    parsed = JSON.parse(parsed);
-                } catch (e) {
-                    parsed = [];
+            // 處理可能被 stringify 兩次的情況
+            for (let k = 0; k < 2; k++) {
+                if (typeof parsed === 'string') {
+                    try {
+                        parsed = JSON.parse(parsed);
+                    } catch (e) {
+                        break;
+                    }
                 }
             }
             if (Array.isArray(parsed) && parsed.length > 0) {
@@ -1420,21 +1429,43 @@ async function exportSummaryCSV(groupName, orders) {
             }
         }
 
+        if (!Array.isArray(items) || items.length === 0) {
+            skippedOrders.push({ id: o.id, buyer: o['買家名稱'], reason: '無明細陣列', raw: o['訂單內容'] || o['商品明細'] });
+            return;
+        }
+
         items.forEach(item => {
-            let iCat = String(item.category || item['商品分類'] || item['分類'] || '').trim();
-            let iName = String(item.name || item['商品名稱'] || item['角色'] || item['商品'] || item['title'] || '')
-                .replace(/\s+/g, ' ')
-                .trim();
+            if (!item || typeof item !== 'object') {
+                skippedItems.push({ buyer: o['買家名稱'], item, reason: '非物件' });
+                return;
+            }
 
-            if (!iName) return;
+            const iCat = normalizeStr(item.category || item['商品分類'] || item['分類'] || '');
+            let iName = normalizeStr(
+                item.name ||
+                item['商品名稱'] ||
+                item['角色'] ||
+                item['商品'] ||
+                item['title'] ||
+                item['label'] ||
+                item['item_name'] ||
+                item['variant'] ||
+                ''
+            );
 
-            // 組合帶有分類的商品名稱
-            let pName = (iCat && !iName.startsWith('[')) ? `[${iCat}] ${iName}` : iName;
+            if (!iName) {
+                skippedItems.push({ buyer: o['買家名稱'], item, reason: '商品名稱為空' });
+                return;
+            }
 
-            let qty = Number(item['qty'] ?? item['數量'] ?? item['q'] ?? item['quantity'] ?? 1);
-            let price = Number(item['price'] ?? item['單價'] ?? 0);
+            const pName = (iCat && !iName.startsWith('[')) ? `[${iCat}] ${iName}` : iName;
 
-            if (pName && !isNaN(qty) && qty > 0) {
+            const rawQty = item['qty'] ?? item['數量'] ?? item['q'] ?? item['quantity'] ?? item['count'] ?? 1;
+            const qty = Number(String(rawQty).replace(/[^\d.-]/g, ''));
+            const rawPrice = item['price'] ?? item['單價'] ?? 0;
+            const price = Number(String(rawPrice).replace(/[^\d.-]/g, '')) || 0;
+
+            if (!isNaN(qty) && qty > 0) {
                 if (!summary[pName]) {
                     summary[pName] = { qty: 0, price: price };
                 }
@@ -1442,22 +1473,26 @@ async function exportSummaryCSV(groupName, orders) {
                 if (!summary[pName].price && price > 0) {
                     summary[pName].price = price;
                 }
+            } else {
+                skippedItems.push({ buyer: o['買家名稱'], pName, rawQty, reason: '數量無效' });
             }
         });
     });
 
-    let summaryArray = Object.keys(summary).map(pName => {
-        let itemData = summary[pName];
-        let totalQty = itemData.qty;
-        let unitPrice = itemData.price;
-        let estimatedTotal = unitPrice * totalQty;
+    console.log('【總表除錯】目標團名:', rawTarget, '| 命中訂單數:', targetOrders.length);
+    console.log('【總表除錯】跳過的訂單:', skippedOrders);
+    console.log('【總表除錯】跳過的商品:', skippedItems);
 
+    let summaryArray = Object.keys(summary).map(pName => {
+        const itemData = summary[pName];
+        const totalQty = itemData.qty;
+        const unitPrice = itemData.price;
         return {
             '團務名稱': rawTarget,
             '商品名稱': pName,
             '單價': unitPrice,
             '總預購數量': totalQty,
-            '預估總金額': estimatedTotal
+            '預估總金額': unitPrice * totalQty
         };
     });
 
