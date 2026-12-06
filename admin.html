@@ -1357,6 +1357,7 @@ window.openProductEditModal = openProductEditModal;
     
 // 📊 升級版：商品統計總表 CSV 匯出邏輯（完整撈取 + 排除已取消 + 廣度抓齊所有角色/款式）
 async function exportSummaryCSV(groupName, orders) {
+    alert('有跑到新版 exportSummaryCSV：' + groupName);
     let summary = {};
     const normalizeStr = (s) => String(s ?? '').replace(/\r?\n|\r/g, '').replace(/\s+/g, ' ').trim();
     const rawTarget = normalizeStr(groupName);
