@@ -1500,7 +1500,9 @@ async function exportSummaryCSV(groupName, orders) {
         alert(`「${rawTarget}」目前沒有任何有效訂單可供統計（包含餘量認領）！`);
         return;
     }
-
+console.log('【總表最終結果】共幾列:', summaryArray.length);
+    console.table(summaryArray);
+    exportToCSV(summaryArray, `${rawTarget}_商品統計總表(含金額).csv`);
     exportToCSV(summaryArray, `${rawTarget}_商品統計總表(含金額).csv`);
 }
 window.exportSummaryCSV = exportSummaryCSV;
