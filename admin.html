@@ -680,27 +680,48 @@ function renderRevenueDetailsHTML() {
 // 1. 📦 載入團務管理列表（開團中優先、已結單置底，且嚴格依截單時間由近到遠排序）
 async function loadGroupManageList() {
   try {
-    const [groupsRes, ordersRes] = await Promise.all([
+    const cleanText = (s) => String(s ?? '').replace(/\r?\n|\r/g, '').replace(/\s+/g, ' ').trim();
+
+    // 分頁撈取所有 orders（突破 Supabase 單次 1000 筆上限）
+    async function fetchAllOrdersLite() {
+      let list = [];
+      let from = 0;
+      const step = 1000;
+      while (true) {
+        const { data, error } = await db
+          .from('orders')
+          .select('團務名稱, 處理狀態')
+          .range(from, from + step - 1);
+
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        list = list.concat(data);
+        if (data.length < step) break;
+        from += step;
+      }
+      return list;
+    }
+
+    const [groupsRes, allOrders] = await Promise.all([
       db.from('groups').select('*'),
-      db.from('orders').select('團務名稱, 處理狀態')
+      fetchAllOrdersLite()
     ]);
 
     if (groupsRes.error) throw groupsRes.error;
     let groups = groupsRes.data || [];
-    let orders = ordersRes.data || [];
+    let orders = allOrders || [];
 
     // 輔助函式：安全解析各種奇怪格式的日期字串
     function parseDeadline(dateStr) {
-      if (!dateStr || dateStr.includes('未定') || dateStr.includes('？')) {
+      if (!dateStr || String(dateStr).includes('未定') || String(dateStr).includes('？')) {
         return 8640000000000; // 沒有期限的排在最後面
       }
-      // 將全形冒號、不同斜線標準化
-      let normalized = dateStr
+      let normalized = String(dateStr)
         .replace(/：/g, ':')
         .replace(/-/g, '/')
         .replace(/年|月/g, '/')
         .replace(/日/g, '');
-      
+
       let t = new Date(normalized).getTime();
       return isNaN(t) ? 8640000000000 : t;
     }
@@ -710,25 +731,29 @@ async function loadGroupManageList() {
       let isClosedA = a['isExpired'] === true;
       let isClosedB = b['isExpired'] === true;
 
-      // 1. 開團中（false）永遠排在最前面，已結單（true）自動置底
       if (isClosedA !== isClosedB) {
         return isClosedA ? 1 : -1;
       }
 
-      // 2. 狀態相同時，依截單時間由近到遠排序（近的在上面）
       let timeA = parseDeadline(a['截單時間']);
       let timeB = parseDeadline(b['截單時間']);
       return timeA - timeB;
     });
 
-    // 建立快取清單，並計算每個團的訂單數
+    // 建立快取清單，並計算每個團的訂單數（排除已取消，並清理空白/換行後比對）
     cachedGroupsList = groups.map(g => {
-      let gName = g['團務名稱'] || '';
+      let gName = cleanText(g['團務名稱'] || '');
+      let cleanTarget = gName.replace(/\s*[\(（]\s*餘量認領\s*[\)）]\s*/g, '').trim();
+
       let matchedOrders = orders.filter(o => {
-        let oGroup = String(o['團務名稱'] || '').trim();
-        let cleanGroup = oGroup.replace(/\s*\(餘量認領\)/g, '').trim();
-        return oGroup === gName || cleanGroup === gName;
+        let status = cleanText(o['處理狀態'] || '');
+        if (status === '已取消' || status === '作廢' || status === '取消') return false;
+
+        let oGroup = cleanText(o['團務名稱'] || '');
+        let cleanOGroup = oGroup.replace(/\s*[\(（]\s*餘量認領\s*[\)）]\s*/g, '').trim();
+        return oGroup === gName || cleanOGroup === cleanTarget;
       });
+
       return {
         ...g,
         orderCount: matchedOrders.length
@@ -742,6 +767,7 @@ async function loadGroupManageList() {
   }
 }
 window.loadGroupManageList = loadGroupManageList;
+    
 // --- ⚙️ 1. 渲染團務管理表格（含結單快捷按鈕與點擊訂單數直接在下方展開該團訂單） ---
 function renderGroupManageTable() {
     const tbody = document.getElementById('groupManageTbody');
