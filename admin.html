@@ -706,7 +706,44 @@ async function loadGroupManageList() {
   }
 }
 window.loadGroupManageList = loadGroupManageList;
-    
+    function toggleRevenueDetails() {
+  const el = document.getElementById('revenueDetailsContainer');
+  if (!el) return;
+  el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+}
+window.toggleRevenueDetails = toggleRevenueDetails;
+
+function renderRevenueDetailsHTML() {
+  const listEl = document.getElementById('revenueDetailsList');
+  if (!listEl) return;
+
+  const entries = Object.entries(cachedRevenueBreakdown || {})
+    .sort((a, b) => b[1].總金額 - a[1].總金額);
+
+  if (entries.length === 0) {
+    listEl.innerHTML = `<div style="color:#888;">本月尚無已結單團務明細</div>`;
+    return;
+  }
+
+  let totalOrders = 0;
+  let totalAmt = 0;
+  const rows = entries.map(([name, info]) => {
+    totalOrders += info.訂單數;
+    totalAmt += info.總金額;
+    return `
+      <div style="display:flex; justify-content:space-between; padding:6px 4px; border-bottom:1px solid #27272a;">
+        <span style="color:#e5e7eb; padding-right:10px;">${name}</span>
+        <span style="white-space:nowrap; color:#38bdf8;">${info.訂單數} 筆 / NT$ ${info.總金額.toLocaleString()}</span>
+      </div>
+    `;
+  }).join('');
+
+  listEl.innerHTML = `
+    <div style="margin-bottom:6px; color:#fbbf24;">合計：${totalOrders} 筆 / NT$ ${totalAmt.toLocaleString()}</div>
+    ${rows}
+  `;
+}
+window.renderRevenueDetailsHTML = renderRevenueDetailsHTML;
 // --- ⚙️ 1. 渲染團務管理表格（含結單快捷按鈕與點擊訂單數直接在下方展開該團訂單） ---
 function renderGroupManageTable() {
     const tbody = document.getElementById('groupManageTbody');
@@ -3825,22 +3862,6 @@ function promptMoveSplitItem(groupName, category, itemId, currentBox, maxBox) {
   moveSplitItemSafe(groupName, category, itemId, currentBox - 1, targetBox - 1);
 }
 window.promptMoveSplitItem = promptMoveSplitItem;
-
-// 🛡️ 絕對防重疊的移動與置換函式
-function moveSplitItemSafe(groupName, category, itemId, fromBox, toBox) {
-  let manualOverridesKey = `reo_split_override_${groupName}_${category}`;
-  let manualOverrides = {};
-  try {
-    manualOverrides = JSON.parse(localStorage.getItem(manualOverridesKey) || '{}');
-  } catch(e) {
-    manualOverrides = {};
-  }
-  
-  manualOverrides[itemId] = toBox;
-  localStorage.setItem(manualOverridesKey, JSON.stringify(manualOverrides));
-  loadSplitBoardData();
-}
-window.moveSplitItemSafe = moveSplitItemSafe;
 
 // 🛡️ 絕對防重疊的移動與置換函式
 function moveSplitItemSafe(groupName, category, itemId, fromBox, toBox) {
