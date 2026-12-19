@@ -2990,7 +2990,7 @@ async function loadAndRenderFrontProgress() {
   try {
     const res = await client
       .from('groups')
-      .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
+      .select('id, 團務名稱, 圖片, 截單時間, isExpired, progress_stage, progress_note')
       .order('id', { ascending: false });
 
     if (res?.error) {
