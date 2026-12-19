@@ -2205,53 +2205,49 @@ function renderCustomerOrders() {
     };
 
 items.forEach(item => {
-      const urlList = extractItemImgList(item);
-      const category = item.category || item["分類"] || item["商品分類"] || "";
+  const category = item.category || item["分類"] || item["商品分類"] || "";
+  const rawImg =
+    item.img || item.image || item.imgUrl || item.image_url ||
+    item.picture || item.photo || item["圖片"] || item["圖片網址"] || item.images || "";
 
-      const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
-      const fbSrc = safeFallbackUrl ? toSrc(safeFallbackUrl) : "";
+  const urls = (Array.isArray(rawImg) ? rawImg : String(rawImg).split(/[\r\n,，\s]+/))
+    .map(u => String(u || "").trim())
+    .filter(Boolean);
 
-      const renderImgBox = (rawUrl, size) => {
-        const src = toSrc(rawUrl);
-        return `
-          <span style="position:relative; display:inline-flex; align-items:center; justify-content:center; width:${size}px; height:${size}px; margin-right:8px; flex-shrink:0;">
-            <img
-              src="${escapeHtml(src)}"
-              data-fb="${escapeHtml(fbSrc)}"
-              style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; background:#121212;"
-              onerror="if (this.dataset.fb && this.dataset.fbTried !== '1') { this.dataset.fbTried = '1'; this.src = this.dataset.fb; } else { this.style.display = 'none'; this.nextElementSibling.style.display = 'flex'; }"
-            >
-            <span style="display:none; width:${size}px; height:${size}px; background:#27272a; border-radius:6px; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</span>
-          </span>
-        `;
-      };
+  const fallback = safeFallbackUrl || "";
+  const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
 
-      let imgTag = "";
-      if (urlList.length > 1) {
-        imgTag = `<div style="display:flex; gap:4px; flex-wrap:wrap; margin-right:6px;">` +
-          urlList.map(url => renderImgBox(url, 40)).join("") +
-          `</div>`;
-      } else if (urlList.length === 1) {
-        imgTag = renderImgBox(urlList[0], 45);
-      } else if (fbSrc) {
-        imgTag = renderImgBox(fbSrc, 45);
-      } else {
-        imgTag = noImgTag;
-      }
+  const renderImg = (src, size) => `
+    <img
+      src="${escapeHtml(toSrc(src))}"
+      style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; margin-right:8px; background:#121212;"
+      onerror="if(this.dataset.fb){this.remove();}else{this.dataset.fb='1';${fallback ? `this.src='${escapeHtml(toSrc(fallback))}';` : `this.remove();`}}"
+    >
+  `;
 
-      const categoryBadge = category
-        ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
-        : "";
+  let imgTag = noImgTag;
+  if (urls.length > 1) {
+    imgTag = `<div style="display:flex; gap:4px; flex-wrap:wrap; margin-right:6px;">${urls.map(u => renderImg(u, 40)).join("")}</div>`;
+  } else if (urls.length === 1) {
+    imgTag = renderImg(urls[0], 45);
+  } else if (fallback) {
+    imgTag = renderImg(fallback, 45);
+  }
 
-      itemsHtml += `
-        <div style="margin-bottom: 8px; font-size: 13px; color: #e4e4e7; display: flex; align-items: center;">
-          ${imgTag}
-          <div>
-            <div>${categoryBadge}<strong style="color:#fff;">${escapeHtml(item.name || item["商品名稱"])}</strong></div>
-            <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">數量: ${escapeHtml(item.qty || item["數量"])} | 單價: $${escapeHtml(item.price || item["單價"] || 0)}</div>
-          </div>
-        </div>`;
-    });
+  const categoryBadge = category
+    ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
+    : "";
+
+  itemsHtml += `
+    <div style="margin-bottom:8px; font-size:13px; color:#e4e4e7; display:flex; align-items:center;">
+      ${imgTag}
+      <div>
+        <div>${categoryBadge}<strong style="color:#fff;">${escapeHtml(item.name || item["商品名稱"])}</strong></div>
+        <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">數量: ${escapeHtml(item.qty || item["數量"])} | 單價: $${escapeHtml(item.price || item["單價"] || 0)}</div>
+      </div>
+    </div>
+  `;
+});
 
     let notesArr = [];
     if (buyerRemark) notesArr.push(`<span style="color: #cbd5e1;"><strong>買家備註：</strong>${escapeHtml(buyerRemark)}</span>`);
