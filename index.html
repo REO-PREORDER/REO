@@ -2906,82 +2906,53 @@ window.loadFrontendSplitBoardData = loadFrontendSplitBoardData;
         }
     }
   }
-  async function fetchFrontGroupsProgress() {
-  const client = window.db || window.supabaseClient || window.sb;
-  if (!client) return [];
-
-  const { data, error } = await client
-    .from('groups')
-    .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
-    .order('id', { ascending: false });
-
-  if (error) {
-    console.error('載入團務進度失敗：', error);
-    return [];
-  }
-  return data || [];
-}
- const escapeProgressText = (s) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
-window.frontGroupsProgress = window.frontGroupsProgress || [];
-
-function getFrontProgressDisplay(g) {
-  const stage = (g.progress_stage || '').trim() || (g.isExpired ? '已結單' : '開團中');
-  const note = (g.progress_note || '').trim();
-  return { stage, note };
-}
-
-function renderFrontProgress() {
-  const listEl = document.getElementById('frontProgressList');
-  if (!listEl) return;
-
-  const kw = (document.getElementById('frontProgressKeyword')?.value || '').trim().toLowerCase();
-  const stageFilter = (document.getElementById('frontProgressStage')?.value || '').trim();
-
-  const rows = (window.frontGroupsProgress || [])
-    .map(g => ({ g, ...getFrontProgressDisplay(g) }))
-    .filter(({ g, stage }) => {
-      const name = String(g['團務名稱'] || '').toLowerCase();
-      return (!kw || name.includes(kw)) && (!stageFilter || stage === stageFilter);
-    });
-
-  if (rows.length === 0) {
-    listEl.innerHTML = `<div style="padding: 14px; color: #a1a1aa; font-size: 13px;">查無符合的團務進度</div>`;
-    return;
-  }
-
-  listEl.innerHTML = rows.slice(0, 80).map(({ g, stage, note }) => `
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #27272a; flex-wrap: wrap;">
-      <div>
-        <div style="font-size: 13px; font-weight: 600; color: #f4f4f5;">${escapeProgressText(g['團務名稱'])}</div>
-        ${note ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 2px;">${escapeProgressText(note)}</div>` : ''}
-      </div>
-      <span style="padding: 3px 9px; border-radius: 999px; background: #27272a; color: #38bdf8; font-size: 12px; white-space: nowrap;">${escapeProgressText(stage)}</span>
-    </div>
-  `).join('');
-}
-
-function switchView(viewName) {
-  const map = {
-    preorder: { btn: 'btnPreorder', view: 'preorderView' }, // 改成你原本的 ID
-    query:    { btn: 'btnQuery',    view: 'queryView' },    // 改成你原本的 ID
-    surplus:  { btn: 'btnSurplus',  view: 'surplusView' },  // 改成你原本的 ID
-    progress: { btn: 'btnProgress', view: 'progressView' },
+  function switchView(viewName) {
+  const btns = {
+    preorder: 'btnPreorder',
+    query: 'btnQuery',
+    surplus: 'btnSurplus',
+    progress: 'btnProgress',
   };
 
-  Object.entries(map).forEach(([key, { btn, view }]) => {
-    const active = key === viewName;
-    document.getElementById(btn)?.classList.toggle('active', active);
-    const el = document.getElementById(view);
-    if (el) el.style.display = active ? 'block' : 'none';
+  Object.entries(btns).forEach(([key, id]) => {
+    document.getElementById(id)?.classList.toggle('active', key === viewName);
   });
 
+  // 自動抓出你原本頁面裡的區塊（相容各種命名）
+  const preorderEl =
+    document.getElementById('preorderView') ||
+    document.getElementById('preorderSection') ||
+    document.getElementById('groupSelectSection') ||
+    document.querySelector('.preorder-section, #groups-container')?.closest('div[id], section[id]') ||
+    null;
+
+  const queryEl =
+    document.getElementById('queryView') ||
+    document.getElementById('querySection') ||
+    document.getElementById('orderQuerySection') ||
+    document.querySelector('[id*="query" i]:not(button):not(input)') ||
+    null;
+
+  const surplusEl =
+    document.getElementById('surplusView') ||
+    document.getElementById('surplusSection') ||
+    document.querySelector('[id*="surplus" i]:not(button):not(input)') ||
+    null;
+
+  const progressEl = document.getElementById('progressView');
+
+  // 如果你原本有寫過舊的 switchView，先讓它跑一次（若沒改名就靠下面控制）
+  const setDisplay = (el, show) => {
+    if (!el) return;
+    el.style.display = show ? '' : 'none';
+  };
+
   if (viewName === 'progress') {
+    setDisplay(preorderEl, false);
+    setDisplay(queryEl, false);
+    setDisplay(surplusEl, false);
+    setDisplay(progressEl, true);
+
     const listEl = document.getElementById('frontProgressList');
     if (!window.frontGroupsProgress?.length && typeof fetchFrontGroupsProgress === 'function') {
       if (listEl) listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>`;
@@ -2992,6 +2963,11 @@ function switchView(viewName) {
     } else if (typeof renderFrontProgress === 'function') {
       renderFrontProgress();
     }
+  } else {
+    setDisplay(progressEl, false);
+    setDisplay(preorderEl, viewName === 'preorder');
+    setDisplay(queryEl, viewName === 'query');
+    setDisplay(surplusEl, viewName === 'surplus');
   }
 }
   // 🚀 強制解除卡在「載入團務列表中...」的死結
