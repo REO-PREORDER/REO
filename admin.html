@@ -696,11 +696,23 @@ function renderRevenueDetailsHTML() {
   const listEl = document.getElementById('revenueDetailsList');
   if (!listEl) return;
 
-  const keys = Object.keys(cachedRevenueBreakdown);
+  const breakdown = (typeof cachedRevenueBreakdown === 'object' && cachedRevenueBreakdown) ? cachedRevenueBreakdown : {};
+  const keys = Object.keys(breakdown);
+
   if (keys.length === 0) {
     listEl.innerHTML = `<div style="color: #888; padding: 5px 0;">本月目前尚無符合已結單且有業績的團務</div>`;
     return;
   }
+
+  const escapeHtml = (v) =>
+    String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  let totalOrders = 0;
+  let totalAmount = 0;
 
   let html = `<table style="width: 100%; border-collapse: collapse; font-size: 13px;">
                 <tr style="border-bottom: 1px solid #444; color: #9ca3af;">
@@ -710,18 +722,28 @@ function renderRevenueDetailsHTML() {
                 </tr>`;
 
   keys.forEach(groupName => {
-    let item = cachedRevenueBreakdown[groupName];
+    const item = breakdown[groupName] || {};
+    const count = Number(item.訂單數) || 0;
+    const amount = Number(item.總金額) || 0;
+    totalOrders += count;
+    totalAmount += amount;
+
     html += `<tr style="border-bottom: 1px solid #27272a;">
-               <td style="padding: 6px 4px; color: #fff;">${groupName}</td>
-               <td style="text-align: center; padding: 6px 4px; color: #38bdf8;">${item.訂單數} 筆</td>
-               <td style="text-align: right; padding: 6px 4px; color: #f59e0b; font-weight: bold;">NT$ ${item.總金額.toLocaleString()}</td>
+               <td style="padding: 6px 4px; color: #fff;">${escapeHtml(groupName)}</td>
+               <td style="text-align: center; padding: 6px 4px; color: #38bdf8;">${count} 筆</td>
+               <td style="text-align: right; padding: 6px 4px; color: #f59e0b; font-weight: bold;">NT$ ${amount.toLocaleString()}</td>
              </tr>`;
   });
+
+  html += `<tr style="border-top: 2px solid #52525b; background: #18181b;">
+             <td style="padding: 8px 4px; color: #e4e4e7; font-weight: bold;">合計</td>
+             <td style="text-align: center; padding: 8px 4px; color: #38bdf8; font-weight: bold;">${totalOrders} 筆</td>
+             <td style="text-align: right; padding: 8px 4px; color: #f59e0b; font-weight: bold;">NT$ ${totalAmount.toLocaleString()}</td>
+           </tr>`;
 
   html += `</table>`;
   listEl.innerHTML = html;
 }
-
 // 1. 📦 載入團務管理列表（開團中優先、已結單置底，且嚴格依截單時間由近到遠排序）
 async function loadGroupManageList() {
   try {
