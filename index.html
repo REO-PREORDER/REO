@@ -2970,6 +2970,44 @@ function switchView(viewName) {
   }
 }
 window.switchView = switchView;
+
+  async function loadAndRenderFrontProgress() {
+  const listEl = document.getElementById('frontProgressList');
+  if (!listEl) return;
+  listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>`;
+
+  const client =
+    window.db ||
+    (typeof db !== 'undefined' ? db : null) ||
+    window.supabaseClient ||
+    window.sb ||
+    null;
+
+  if (!client) {
+    listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">找不到 Supabase 連線（db 未定義）</div>`;
+    return;
+  }
+
+  const { data, error } = await client
+    .from('groups')
+    .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
+    .order('id', { ascending: false });
+
+  if (error) {
+    console.error('載入團務進度失敗：', error);
+    listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">載入失敗：${escapeProgressText(error.message)}</div>`;
+    return;
+  }
+
+  window.frontGroupsProgress = data || [];
+  renderFrontProgress();
+}
+
+// 在 switchView(viewName) 裡補上這段：
+if (viewName === 'progress') {
+  loadAndRenderFrontProgress();
+}
+  
   // 🚀 強制解除卡在「載入團務列表中...」的死結
 window.addEventListener('load', async () => {
     console.log("強制啟動載入機制...");
