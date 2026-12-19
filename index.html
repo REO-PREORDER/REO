@@ -2915,50 +2915,61 @@ window.loadFrontendSplitBoardData = loadFrontendSplitBoardData;
         }
     }
   }
-  function switchView(viewName) {
+function switchView(viewName) {
   const btns = {
     preorder: 'btnPreorder',
     query: 'btnQuery',
     surplus: 'btnSurplus',
     progress: 'btnProgress',
   };
-
-  Object.entries(btns).forEach(([key, id]) => {
-    document.getElementById(id)?.classList.toggle('active', key === viewName);
+  Object.entries(btns).forEach(([k, id]) => {
+    document.getElementById(id)?.classList.toggle('active', k === viewName);
   });
 
-  // 先把所有 .section 關掉
-  document.querySelectorAll('.section').forEach(el => {
-    el.style.display = 'none';
+  // 先把所有區塊都關掉（含團務進度）
+  ['preorderSection', 'querySection', 'surplusSection', 'progressView', 'groupProgressSection'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
   });
 
-  // 再打開對應的那一塊
+  // 打開目標區塊
   const targetMap = {
     preorder: 'preorderSection',
     query: 'querySection',
     surplus: 'surplusSection',
-    progress: 'progressView', // 確保你的團務進度區塊 id 是 progressView（或有加 class="section"）
+    progress: 'progressView',
   };
-
   const targetEl = document.getElementById(targetMap[viewName]);
-  if (targetEl) {
-    targetEl.style.display = 'block';
+  if (targetEl) targetEl.style.display = 'block';
+
+  // 切到餘量認領時，強制重抓一次餘量團務
+  if (viewName === 'surplus') {
+    const listEl = document.getElementById('surplusGroupList');
+    if (listEl) listEl.innerHTML = '載入餘量團務中...';
+    if (typeof window.loadSurplusGroups === 'function') {
+      window.loadSurplusGroups();
+    } else if (typeof loadSurplusGroups === 'function') {
+      loadSurplusGroups();
+    } else if (listEl) {
+      listEl.innerHTML = '<p style="color:#f87171;font-size:13px;">找不到 loadSurplusGroups()，請檢查是否放在 DOMContentLoaded 內。</p>';
+    }
   }
 
-  // 切到團務進度時才載入／渲染
+  // 切到團務進度時才載入
   if (viewName === 'progress') {
     const listEl = document.getElementById('frontProgressList');
     if (!window.frontGroupsProgress?.length && typeof fetchFrontGroupsProgress === 'function') {
-      if (listEl) listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>`;
+      if (listEl) listEl.innerHTML = '<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>';
       fetchFrontGroupsProgress().then(rows => {
         window.frontGroupsProgress = rows;
-        renderFrontProgress();
+        if (typeof renderFrontProgress === 'function') renderFrontProgress();
       });
     } else if (typeof renderFrontProgress === 'function') {
       renderFrontProgress();
     }
   }
 }
+window.switchView = switchView;
   // 🚀 強制解除卡在「載入團務列表中...」的死結
 window.addEventListener('load', async () => {
     console.log("強制啟動載入機制...");
