@@ -2217,13 +2217,20 @@ items.forEach(item => {
   const fallback = safeFallbackUrl || "";
   const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
 
-  const renderImg = (src, size) => `
+  const renderImg = (src, size) => {
+  const initialSrc = toSrc(src);
+  const fallbackSrc = fallback ? toSrc(fallback) : "";
+  return `
     <img
-      src="${escapeHtml(toSrc(src))}"
-      style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; margin-right:8px; background:#121212;"
-      onerror="if(this.dataset.fb){this.remove();}else{this.dataset.fb='1';${fallback ? `this.src='${escapeHtml(toSrc(fallback))}';` : `this.remove();`}}"
+      src="${escapeHtml(initialSrc)}"
+      data-src="${escapeHtml(initialSrc)}"
+      title="點擊放大圖片"
+      style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; margin-right:8px; background:#121212; cursor:zoom-in;"
+      onclick="event.stopPropagation(); if (typeof openLightbox === 'function') openLightbox(this.dataset.src || this.src);"
+      onerror="if(this.dataset.fb){this.remove();}else{this.dataset.fb='1';${fallbackSrc ? `this.dataset.src='${escapeHtml(fallbackSrc)}'; this.src='${escapeHtml(fallbackSrc)}';` : `this.remove();`}}"
     >
   `;
+};
 
   let imgTag = noImgTag;
   if (urls.length > 1) {
