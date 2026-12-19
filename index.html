@@ -3382,7 +3382,11 @@ function renderFrontProgress() {
     });
 
   if (rows.length === 0) {
-    listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">${allGroups.length === 0 ? '目前沒有團務資料' : '查無符合的團務進度(若為10/1前之開團 請於原開團進度單查詢https://docs.google.com/spreadsheets/d/1yOkDZ9Fj4g3td63EKpaPWJE-usakELysF_XK5J5f6X4/edit?gid=0#gid=0'}</div>`;
+    const legacyUrl = 'https://docs.google.com/spreadsheets/d/1yOkDZ9Fj4g3td63EKpaPWJE-usakELysF_XK5J5f6X4/edit?gid=0#gid=0';
+    const emptyMsg = allGroups.length === 0
+      ? '目前沒有團務資料'
+      : `查無符合的團務進度（若為 10/1 前之開團，請於 <a href="${legacyUrl}" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;">原開團進度單</a> 查詢）`;
+    listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">${emptyMsg}</div>`;
     return;
   }
 
