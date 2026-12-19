@@ -121,10 +121,36 @@
   <h2>REO代購 預購填單</h2>
 
   <div class="nav-tabs">
-    <button id="btnPreorder" class="active" onclick="switchView('preorder')">填單預購</button>
-    <button id="btnQuery" onclick="switchView('query')">查詢記錄</button>
-    <button id="btnSurplus" onclick="switchView('surplus')">餘量認領</button>
+  <button id="btnPreorder" class="active" onclick="switchView('preorder')">填單預購</button>
+  <button id="btnQuery" onclick="switchView('query')">查詢記錄</button>
+  <button id="btnSurplus" onclick="switchView('surplus')">餘量認領</button>
+  <button id="btnProgress" onclick="switchView('progress')">團務進度</button>
+</div>
+
+<div id="progressView" class="view-section" style="display: none; margin-top: 14px;">
+  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+    <input
+      type="text"
+      id="frontProgressKeyword"
+      placeholder="搜尋團務名稱（例如：銀魂、防風少年）"
+      oninput="renderFrontProgress()"
+      style="flex: 2; min-width: 180px; padding: 8px 10px; background: #27272a; color: #fff; border: 1px solid #3f3f46; border-radius: 6px;"
+    >
+    <select
+      id="frontProgressStage"
+      onchange="renderFrontProgress()"
+      style="flex: 1; min-width: 130px; padding: 8px 10px; background: #27272a; color: #fff; border: 1px solid #3f3f46; border-radius: 6px;"
+    >
+      <option value="">全部階段</option>
+      <option value="開團中">開團中</option>
+      <option value="已結單">已結單</option>
+      <option value="集貨運回中">集貨運回中</option>
+      <option value="已抵台／理貨中">已抵台／理貨中</option>
+      <option value="已寄出">已寄出</option>
+    </select>
   </div>
+  <div id="frontProgressList" style="border: 1px solid #27272a; border-radius: 8px; background: #18181b;"></div>
+</div>
 
   <!-- 1. 填單預購區塊 -->
   <div id="preorderSection" class="section active">
@@ -2880,6 +2906,95 @@ window.loadFrontendSplitBoardData = loadFrontendSplitBoardData;
         }
     }
   }
+  async function fetchFrontGroupsProgress() {
+  const client = window.db || window.supabaseClient || window.sb;
+  if (!client) return [];
+
+  const { data, error } = await client
+    .from('groups')
+    .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
+    .order('id', { ascending: false });
+
+  if (error) {
+    console.error('載入團務進度失敗：', error);
+    return [];
+  }
+  return data || [];
+}
+ const escapeProgressText = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+window.frontGroupsProgress = window.frontGroupsProgress || [];
+
+function getFrontProgressDisplay(g) {
+  const stage = (g.progress_stage || '').trim() || (g.isExpired ? '已結單' : '開團中');
+  const note = (g.progress_note || '').trim();
+  return { stage, note };
+}
+
+function renderFrontProgress() {
+  const listEl = document.getElementById('frontProgressList');
+  if (!listEl) return;
+
+  const kw = (document.getElementById('frontProgressKeyword')?.value || '').trim().toLowerCase();
+  const stageFilter = (document.getElementById('frontProgressStage')?.value || '').trim();
+
+  const rows = (window.frontGroupsProgress || [])
+    .map(g => ({ g, ...getFrontProgressDisplay(g) }))
+    .filter(({ g, stage }) => {
+      const name = String(g['團務名稱'] || '').toLowerCase();
+      return (!kw || name.includes(kw)) && (!stageFilter || stage === stageFilter);
+    });
+
+  if (rows.length === 0) {
+    listEl.innerHTML = `<div style="padding: 14px; color: #a1a1aa; font-size: 13px;">查無符合的團務進度</div>`;
+    return;
+  }
+
+  listEl.innerHTML = rows.slice(0, 80).map(({ g, stage, note }) => `
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #27272a; flex-wrap: wrap;">
+      <div>
+        <div style="font-size: 13px; font-weight: 600; color: #f4f4f5;">${escapeProgressText(g['團務名稱'])}</div>
+        ${note ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 2px;">${escapeProgressText(note)}</div>` : ''}
+      </div>
+      <span style="padding: 3px 9px; border-radius: 999px; background: #27272a; color: #38bdf8; font-size: 12px; white-space: nowrap;">${escapeProgressText(stage)}</span>
+    </div>
+  `).join('');
+}
+
+// 在你原本的 switchView(viewName) 裡補這幾行：
+function switchView(viewName) {
+  // 1. 切換按鈕 active 狀態（保留你原本的 preorder / query / surplus）
+  document.getElementById('btnPreorder')?.classList.toggle('active', viewName === 'preorder');
+  document.getElementById('btnQuery')?.classList.toggle('active', viewName === 'query');
+  document.getElementById('btnSurplus')?.classList.toggle('active', viewName === 'surplus');
+  document.getElementById('btnProgress')?.classList.toggle('active', viewName === 'progress');
+
+  // 2. 切換區塊顯示（把你原本的 viewId 對應補上 progressView）
+  const progressView = document.getElementById('progressView');
+  if (progressView) {
+    progressView.style.display = viewName === 'progress' ? 'block' : 'none';
+  }
+  // ...你原本隱藏/顯示 preorder、query、surplus 區塊的程式...
+
+  // 3. 切到進度頁時才抓一次（複用你前面寫的 fetchFrontGroupsProgress）
+  if (viewName === 'progress') {
+    const listEl = document.getElementById('frontProgressList');
+    if (!window.frontGroupsProgress.length && typeof fetchFrontGroupsProgress === 'function') {
+      if (listEl) listEl.innerHTML = `<div style="padding: 14px; color: #a1a1aa; font-size: 13px;">載入中...</div>`;
+      fetchFrontGroupsProgress().then(rows => {
+        window.frontGroupsProgress = rows;
+        renderFrontProgress();
+      });
+    } else {
+      renderFrontProgress();
+    }
+  }
+}
   // 🚀 強制解除卡在「載入團務列表中...」的死結
 window.addEventListener('load', async () => {
     console.log("強制啟動載入機制...");
