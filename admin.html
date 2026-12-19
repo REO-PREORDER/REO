@@ -551,89 +551,71 @@ window.switchAdminTab = switchAdminTab;
 // 全域變數用來暫存明細，方便點擊時切換展開
 let cachedRevenueBreakdown = {};
 
-(async () => {
-  const { data: orders } = await db.from('orders').select('id, 團務名稱, 處理狀態, 總金額');
-  const norm = s => String(s || '').replace(/\s*[\(（]\s*餘量(?:認領|登記)?\s*[\)）]\s*/g, '').replace(/[\s\u3000]+/g, ' ').trim().toLowerCase();
-  const actual = {};
-  (orders || []).forEach(o => {
-    const st = String(o['處理狀態'] || '').trim();
-    if (st !== '已成立' && st !== '已變更') return;
-    const k = norm(o['團務名稱']);
-    actual[k] = actual[k] || { count: 0, sum: 0, name: o['團務名稱'] };
-    actual[k].count += 1;
-    actual[k].sum += Number(o['總金額'] || 0);
-  });
-  const diff = Object.entries(cachedRevenueBreakdown || {}).map(([name, v]) => {
-    const a = actual[norm(name)] || { count: 0, sum: 0 };
-    return { name, statCount: v.訂單數, actualCount: a.count, statSum: v.總金額, actualSum: a.sum };
-  }).filter(r => r.statCount !== r.actualCount || r.statSum !== r.actualSum);
-  console.table(diff);
-})();
-// 點擊卡片時展開/收合明細
-function toggleRevenueDetails() {
-  const container = document.getElementById('revenueDetailsContainer');
-  if (!container) return;
-  if (container.style.display === 'none' || container.style.display === '') {
-    container.style.display = 'block';
-  } else {
-    container.style.display = 'none';
+async function loadOrderStats() {
+  try {
+    const norm = (s) =>
+      String(s || '')
+        .replace(/\s*[\(（]\s*餘量(?:認領|登記)?\s*[\)）]\s*/g, '')
+        .replace(/\s*餘量(?:認領|登記)\s*$/g, '')
+        .replace(/[\s\u3000]+/g, ' ')
+        .trim();
+
+    const parseDeadline = (raw) => {
+      if (!raw || String(raw).includes('未定')) return null;
+      const cleaned = String(raw).replace(/：/g, ':').replace(/年|月/g, '/').replace(/日/g, '').replace(/-/g, '/').trim();
+      const m = cleaned.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
+      if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+      const d = new Date(cleaned);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+
+    let allOrders = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('orders').select('*').range(from, from + 999);
+      if (error) throw error;
+      if (!data?.length) break;
+      allOrders = allOrders.concat(data);
+      if (data.length < 1000) break;
+    }
+
+    const { data: groups, error: gErr } = await db.from('groups').select('*');
+    if (gErr) throw gErr;
+
+    const now = new Date();
+    const targetNames = new Set();
+    (groups || []).forEach(g => {
+      const d = parseDeadline(g['截單時間']);
+      if (g['isExpired'] === true && d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) {
+        const k = norm(g['團務名稱']);
+        if (k) targetNames.add(k);
+      }
+    });
+
+    let totalRevenue = 0;
+    cachedRevenueBreakdown = {};
+
+    allOrders.forEach(o => {
+      const st = String(o['處理狀態'] || '').trim();
+      if (st !== '已成立' && st !== '已變更') return;
+
+      const key = norm(o['團務名稱']);
+      if (!targetNames.has(key)) return;
+
+      const subtotal = Number(String(o['總金額'] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
+      totalRevenue += subtotal;
+      if (!cachedRevenueBreakdown[key]) cachedRevenueBreakdown[key] = { 訂單數: 0, 總金額: 0 };
+      cachedRevenueBreakdown[key].訂單數 += 1;
+      cachedRevenueBreakdown[key].總金額 += subtotal;
+    });
+
+    const el = document.getElementById('currentMonthRevenueDisplay');
+    if (el) el.innerText = `NT$ ${totalRevenue.toLocaleString()}`;
+    renderRevenueDetailsHTML();
+  } catch (err) {
+    console.error('計算當月截單營業額失敗：', err);
   }
 }
-window.toggleRevenueDetails = toggleRevenueDetails;
-
-// 渲染明細清單內容
-function renderRevenueDetailsHTML() {
-  const listEl = document.getElementById('revenueDetailsList');
-  if (!listEl) return;
-
-  const breakdown = (typeof cachedRevenueBreakdown === 'object' && cachedRevenueBreakdown) ? cachedRevenueBreakdown : {};
-  const keys = Object.keys(breakdown);
-
-  if (keys.length === 0) {
-    listEl.innerHTML = `<div style="color: #888; padding: 5px 0;">本月目前尚無符合已結單且有業績的團務</div>`;
-    return;
-  }
-
-  const escapeHtml = (v) =>
-    String(v ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-
-  let totalOrders = 0;
-  let totalAmount = 0;
-
-  let html = `<table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-                <tr style="border-bottom: 1px solid #444; color: #9ca3af;">
-                  <th style="text-align: left; padding: 4px;">團務名稱</th>
-                  <th style="text-align: center; padding: 4px;">訂單數</th>
-                  <th style="text-align: right; padding: 4px;">小計金額</th>
-                </tr>`;
-
-  keys.forEach(groupName => {
-    const item = breakdown[groupName] || {};
-    const count = Number(item.訂單數) || 0;
-    const amount = Number(item.總金額) || 0;
-    totalOrders += count;
-    totalAmount += amount;
-
-    html += `<tr style="border-bottom: 1px solid #27272a;">
-               <td style="padding: 6px 4px; color: #fff;">${escapeHtml(groupName)}</td>
-               <td style="text-align: center; padding: 6px 4px; color: #38bdf8;">${count} 筆</td>
-               <td style="text-align: right; padding: 6px 4px; color: #f59e0b; font-weight: bold;">NT$ ${amount.toLocaleString()}</td>
-             </tr>`;
-  });
-
-  html += `<tr style="border-top: 2px solid #52525b; background: #18181b;">
-             <td style="padding: 8px 4px; color: #e4e4e7; font-weight: bold;">合計</td>
-             <td style="text-align: center; padding: 8px 4px; color: #38bdf8; font-weight: bold;">${totalOrders} 筆</td>
-             <td style="text-align: right; padding: 8px 4px; color: #f59e0b; font-weight: bold;">NT$ ${totalAmount.toLocaleString()}</td>
-           </tr>`;
-
-  html += `</table>`;
-  listEl.innerHTML = html;
-}
+window.loadOrderStats = loadOrderStats;
 // 1. 📦 載入團務管理列表（開團中優先、已結單置底，且嚴格依截單時間由近到遠排序）
 async function loadGroupManageList() {
   try {
