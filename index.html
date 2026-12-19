@@ -2103,7 +2103,22 @@ function renderCustomerOrders() {
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;');
+const extractFirstGroupImg = (g) => {
+  const raw = String(g?.['圖片'] || '').trim();
+  if (!raw) return '';
+  const first = raw.split(/[\r\n,|，\s]+/).map(u => u.trim()).filter(Boolean)[0] || '';
+  return first && typeof formatImageUrl === 'function' ? formatImageUrl(first) : first;
+};
 
+const groupImgById = new Map();
+const groupImgByName = new Map();
+(Array.isArray(window.frontGroupsProgress) ? window.frontGroupsProgress : []).forEach(g => {
+  const url = extractFirstGroupImg(g);
+  if (!url) return;
+  if (g.id !== undefined && g.id !== null) groupImgById.set(String(g.id), url);
+  const k = normalizeGroupKey(g['團務名稱']);
+  if (k) groupImgByName.set(k, url);
+});
   // 組裝訂單卡片清單
   let html = filterBarHtml;
   filtered.forEach(order => {
@@ -2122,7 +2137,11 @@ function renderCustomerOrders() {
       : `<span style="background: #2563eb; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px;">預購填單</span>`;
 
     let cleanTitle = groupName.replace(/\s*\(餘量認領\)/g, "").trim();
-
+const fallbackImgUrl =
+  (gId !== undefined && gId !== null && groupImgById.get(String(gId))) ||
+  groupImgByName.get(normalizeGroupKey(cleanTitle)) ||
+  groupImgByName.get(normalizeGroupKey(groupName)) ||
+  '';
     // 2. 對照團務進度（優先用 group_id，找不到再用團務名稱）
     const gId = order.group_id ?? order["團務ID"] ?? order["團務id"];
     const progressInfo =
@@ -2145,23 +2164,53 @@ function renderCustomerOrders() {
 
     let itemsHtml = "";
     let items = order["訂單內容"] || [];
+const noImgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</div>`;
+    const safeFallbackUrl = typeof fallbackImgUrl === "string" ? fallbackImgUrl : "";
+
+    const extractItemImgList = (it) => {
+      const raw =
+        it?.img ?? it?.image ?? it?.imgUrl ?? it?.image_url ??
+        it?.picture ?? it?.photo ?? it?.pic ?? it?.thumb ?? it?.thumbnail ?? it?.cover ??
+        it?.["圖片"] ?? it?.["圖片網址"] ?? it?.["商品圖片"] ?? it?.images ?? "";
+
+      if (Array.isArray(raw)) {
+        return raw.map(u => String(u || "").trim()).filter(Boolean);
+      }
+      const str = String(raw || "").trim();
+      if (!str) return [];
+      if (str.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(str);
+          if (Array.isArray(parsed)) {
+            return parsed.map(u => String(u || "").trim()).filter(Boolean);
+          }
+        } catch (_) {}
+      }
+      return str.split(/[\r\n,，\s]+/).map(u => u.trim()).filter(Boolean);
+    };
+
     items.forEach(item => {
-      let imgUrl = item.img || item.image || item.picture || item["圖片"] || item["圖片網址"] || "";
+      let urlList = extractItemImgList(item);
       let category = item.category || item["分類"] || item["商品分類"] || "";
 
+      const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
+      const onErrAttr = safeFallbackUrl
+        ? `onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${escapeHtml(safeFallbackUrl)}';}else{this.outerHTML='${noImgTag.replace(/'/g, "\\'")}';}"`
+        : `onerror="this.outerHTML='${noImgTag.replace(/'/g, "\\'")}';"`;
+
       let imgTag = "";
-      if (imgUrl) {
-        let urlList = String(imgUrl).split(/[\r\n,，\s]+/).filter(u => u.trim() !== "");
-        if (urlList.length > 1) {
-          imgTag = `<div style="display: flex; gap: 4px; flex-wrap: wrap; margin-right: 10px;">` +
-            urlList.map(url => `<img src="${formatImageUrl(url.trim())}" style="width:40px; height:40px; object-fit:contain; border-radius:4px;">`).join("") +
-            `</div>`;
-        } else {
-          imgTag = `<img src="${formatImageUrl(urlList[0].trim())}" style="width:45px; height:45px; object-fit:contain; border-radius:6px; margin-right:10px;">`;
-        }
+      if (urlList.length > 1) {
+        imgTag = `<div style="display: flex; gap: 4px; flex-wrap: wrap; margin-right: 10px;">` +
+          urlList.map(url => `<img src="${escapeHtml(toSrc(url))}" style="width:40px; height:40px; object-fit:contain; border-radius:4px;" ${onErrAttr}>`).join("") +
+          `</div>`;
+      } else if (urlList.length === 1) {
+        imgTag = `<img src="${escapeHtml(toSrc(urlList[0]))}" style="width:45px; height:45px; object-fit:contain; border-radius:6px; margin-right:10px;" ${onErrAttr}>`;
+      } else if (safeFallbackUrl) {
+        imgTag = `<img src="${escapeHtml(toSrc(safeFallbackUrl))}" style="width:45px; height:45px; object-fit:contain; border-radius:6px; margin-right:10px;" onerror="this.outerHTML='${noImgTag.replace(/'/g, "\\'")}';">`;
       } else {
-        imgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</div>`;
+        imgTag = noImgTag;
       }
+
       let categoryBadge = category
         ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
         : "";
