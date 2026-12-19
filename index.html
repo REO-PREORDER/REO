@@ -2969,6 +2969,148 @@ function switchView(viewName) {
   }
 }
 window.switchView = switchView;
+  function parseProgressDeadline(val) {
+  if (!val) return Number.MAX_SAFE_INTEGER;
+  const normalized = String(val).trim().replace(/\//g, '-').replace(' ', 'T');
+  const ts = Date.parse(normalized);
+  if (!Number.isNaN(ts)) return ts;
+
+  // 備援：處理像 "12/22 18:00" 這種沒年份的格式
+  const m = String(val).trim().match(/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (m) {
+    const year = new Date().getFullYear();
+    const d = new Date(
+      year,
+      Number(m[1]) - 1,
+      Number(m[2]),
+      Number(m[3] || 0),
+      Number(m[4] || 0)
+    );
+    return d.getTime();
+  }
+  return Number.MAX_SAFE_INTEGER;
+}
+
+function parsePreorderMonthRank(groupName) {
+  const name = String(groupName || '');
+  // 優先抓「X月預購」或「X~Y月預購」的開頭月份
+  const m = name.match(/(?:^|[-–~\s])(\d{1,2})\s*(?:~\s*\d{1,2}\s*)?月\s*預購/);
+  if (m) return Number(m[1]);
+
+  // 備援：抓一般「X月」
+  const m2 = name.match(/(\d{1,2})\s*月/);
+  if (m2) return Number(m2[1]);
+
+  // 像「？月預購」或未標示月份排最後
+  return 999;
+}
+
+function isPreorderMonthStage(stage) {
+  const s = String(stage || '').trim();
+  return s === '已結單' || s === '官方/廠商未出貨' || s === '官方/廠商尚未出貨';
+}
+
+function renderFrontProgress() {
+  const listEl = document.getElementById('frontProgressList');
+  if (!listEl) return;
+
+  const kw = (document.getElementById('frontProgressKeyword')?.value || '').trim().toLowerCase();
+  const stageFilter = (document.getElementById('frontProgressStage')?.value || '').trim();
+  const allGroups = window.frontGroupsProgress || [];
+
+  const rows = allGroups
+    .map(g => ({ g, ...getFrontProgressDisplay(g) }))
+    .filter(({ g, stage }) => {
+      const name = String(g['團務名稱'] || '').toLowerCase();
+      return (!kw || name.includes(kw)) && (!stageFilter || String(stage).trim() === stageFilter);
+    })
+    .sort((a, b) => {
+      const stageA = String(a.stage || '').trim();
+      const stageB = String(b.stage || '').trim();
+
+      // 1. 篩選「開團中」：截單由近到遠
+      if (stageFilter === '開團中') {
+        const diff = parseProgressDeadline(a.g['截單時間']) - parseProgressDeadline(b.g['截單時間']);
+        if (diff !== 0) return diff;
+        return String(a.g['團務名稱'] || '').localeCompare(String(b.g['團務名稱'] || ''), 'zh-Hant');
+      }
+
+      // 2. 篩選「已結單」或「官方/廠商未出貨」：依預購月份排序
+      if (isPreorderMonthStage(stageFilter)) {
+        const mDiff = parsePreorderMonthRank(a.g['團務名稱']) - parsePreorderMonthRank(b.g['團務名稱']);
+        if (mDiff !== 0) return mDiff;
+        const dDiff = parseProgressDeadline(a.g['截單時間']) - parseProgressDeadline(b.g['截單時間']);
+        if (dDiff !== 0) return dDiff;
+        return String(a.g['團務名稱'] || '').localeCompare(String(b.g['團務名稱'] || ''), 'zh-Hant');
+      }
+
+      // 3. 「全部階段」：開團中排前（截單近到遠），其餘依預購月份排
+      const isOpenA = stageA === '開團中';
+      const isOpenB = stageB === '開團中';
+      if (isOpenA !== isOpenB) return isOpenA ? -1 : 1;
+
+      if (isOpenA && isOpenB) {
+        const diff = parseProgressDeadline(a.g['截單時間']) - parseProgressDeadline(b.g['截單時間']);
+        if (diff !== 0) return diff;
+      } else {
+        const mDiff = parsePreorderMonthRank(a.g['團務名稱']) - parsePreorderMonthRank(b.g['團務名稱']);
+        if (mDiff !== 0) return mDiff;
+      }
+      return String(a.g['團務名稱'] || '').localeCompare(String(b.g['團務名稱'] || ''), 'zh-Hant');
+    });
+
+  if (rows.length === 0) {
+    listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">${allGroups.length === 0 ? '目前沒有團務資料' : '查無符合的團務進度'}</div>`;
+    return;
+  }
+
+  const sortHint =
+    stageFilter === '開團中'
+      ? '截單近→遠'
+      : isPreorderMonthStage(stageFilter)
+        ? '預購月份排序'
+        : '開團中截單近→遠 / 其餘依預購月份';
+
+  const header = `<div style="padding:8px 12px;font-size:12px;color:#a1a1aa;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+    <span>共 ${rows.length} 筆團務（${sortHint}${kw || stageFilter ? '・已篩選' : ''}）</span>
+    ${(kw || stageFilter) ? `<button type="button" onclick="clearFrontProgressFilter()" style="background:none;border:none;color:#60a5fa;cursor:pointer;padding:0;font-size:12px;">清除篩選</button>` : ''}
+  </div>`;
+
+  const noImgHtml = `<div style="width:52px;height:52px;background:#27272a;border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:#71717a;">無圖</div>`;
+
+  listEl.innerHTML = header + rows.map(({ g, stage, note }) => {
+    const deadline = g['截單時間'] ? String(g['截單時間']).slice(0, 16).replace('T', ' ') : '';
+    const rawImg = String(g['圖片'] || '').trim();
+    const firstImg = rawImg
+      ? rawImg.split(/[\r\n,|，\s]+/).map(u => u.trim()).filter(Boolean)[0] || ''
+      : '';
+    const imgUrl = firstImg && typeof formatImageUrl === 'function'
+      ? formatImageUrl(firstImg)
+      : firstImg;
+
+    const safeName = escapeProgressText(g['團務名稱'] || '');
+    const safeImg = escapeProgressText(imgUrl);
+    const safeModalArg = encodeURIComponent(imgUrl);
+
+    const coverHtml = imgUrl
+      ? `<img src="${safeImg}" alt="${safeName}" onclick="openImageModal(decodeURIComponent('${safeModalArg}'), event)" style="width:52px;height:52px;object-fit:contain;background:#121212;border:1px solid #333;border-radius:6px;flex-shrink:0;cursor:zoom-in;" onerror="this.outerHTML='<div style=\\'width:52px;height:52px;background:#27272a;border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:#71717a;\\'>無圖</div>';">`
+      : noImgHtml;
+
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #27272a;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          ${coverHtml}
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13px;font-weight:600;color:#f4f4f5;">${safeName}</div>
+            ${note ? `<div style="font-size:12px;color:#fbbf24;margin-top:2px;">${escapeProgressText(note)}</div>` : ''}
+            ${deadline ? `<div style="font-size:11px;color:#71717a;margin-top:2px;">截單：${escapeProgressText(deadline)}</div>` : ''}
+          </div>
+        </div>
+        <span style="padding:3px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;white-space:nowrap;">${escapeProgressText(stage)}</span>
+      </div>
+    `;
+  }).join('');
+}
 
 async function loadAndRenderFrontProgress() {
   const listEl = document.getElementById('frontProgressList');
