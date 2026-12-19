@@ -2501,12 +2501,25 @@ async function submitSurplusClaim() {
     let qty = qtySelect ? parseInt(qtySelect.value) : 0;
     if (qty > 0) {
       let price = parseFloat(p["單價"]) || 0;
+      let rawImg =
+        p.img ||
+        p.image ||
+        p["圖片"] ||
+        p["圖片網址"] ||
+        p["image_url"] ||
+        "";
+      let formattedImg = rawImg && typeof formatImageUrl === 'function'
+        ? formatImageUrl(rawImg)
+        : rawImg;
+
       selectedItems.push({
         id: p.id,
         name: p["商品名稱"],
-        category: p["商品分類"] || "",
+        category: p.category || p["商品分類"] || "",
         price: price,
-        qty: qty
+        qty: qty,
+        img: formattedImg,
+        image: formattedImg
       });
       totalPrice += price * qty;
     }
@@ -2592,7 +2605,6 @@ async function submitSurplusClaim() {
     }
   }
 }
-
 // 📦 開啟前台拆團看板 Modal
 async function openFrontendSplitBoardModal() {
   const modal = document.getElementById('frontendSplitBoardModal');
