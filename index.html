@@ -2198,23 +2198,60 @@ function renderCustomerOrders() {
     let cleanTitle = groupName.replace(/\s*\(餘量認領\)/g, "").trim();
 
     // 先宣告 gId，再同時用於備援圖與團務進度對照
-    const gId = order.group_id ?? order["團務ID"] ?? order["團務id"];
+    const gId = order.group_id ?? order["團務ID"] ?? order["團務id"] ?? order["groupId"];
+    const gIdKey = gId !== undefined && gId !== null && String(gId).trim() !== ""
+      ? String(gId).trim()
+      : "";
+
+    const cleanLookupKey = (s) =>
+      normalizeGroupKey(
+        String(s || "")
+          .replace(/\s*[\(（]\s*餘量(?:認領|登記)\s*[\)）]\s*/g, "")
+          .replace(/\s*餘量(?:認領|登記)\s*$/g, "")
+      );
+
+    const candidateKeys = [
+      cleanLookupKey(cleanTitle),
+      cleanLookupKey(groupName),
+      normalizeGroupKey(cleanTitle),
+      normalizeGroupKey(groupName),
+    ].filter(Boolean);
+
+    const pickFromMap = (map) => {
+      if (!(map instanceof Map)) return "";
+      for (const k of candidateKeys) {
+        if (map.has(k)) return map.get(k);
+      }
+      return "";
+    };
 
     const fallbackImgUrl =
-      (gId !== undefined && gId !== null && groupImgById.get(String(gId))) ||
-      groupImgByName.get(normalizeGroupKey(cleanTitle)) ||
-      groupImgByName.get(normalizeGroupKey(groupName)) ||
-      '';
+      (gIdKey && groupImgById.get(gIdKey)) ||
+      pickFromMap(groupImgByName) ||
+      "";
 
-    const progressInfo =
-      (gId !== undefined && gId !== null && progressById.get(String(gId))) ||
-      progressByName.get(normalizeGroupKey(cleanTitle)) ||
-      progressByName.get(normalizeGroupKey(groupName)) ||
-      { stage: "進度更新中", note: "" };
+    const rawProgressInfo =
+      (gIdKey && progressById.get(gIdKey)) ||
+      pickFromMap(progressByName) ||
+      null;
 
-    const progressStageText = progressInfo.stage || "進度更新中";
-    const progressNoteHtml = progressInfo.note
-      ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 4px;">進度說明：${escapeHtml(progressInfo.note)}</div>`
+    const progressStageText =
+      (typeof rawProgressInfo === "string" ? rawProgressInfo : "") ||
+      rawProgressInfo?.stage ||
+      rawProgressInfo?.progress_stage ||
+      rawProgressInfo?.["團務進度"] ||
+      rawProgressInfo?.["進度"] ||
+      order["團務進度"] ||
+      order.progress_stage ||
+      "進度更新中";
+
+    const progressNoteText =
+      typeof rawProgressInfo === "object" && rawProgressInfo
+        ? (rawProgressInfo.note || rawProgressInfo.progress_note || rawProgressInfo["進度說明"] || "")
+        : "";
+
+    const progressNoteHtml = progressNoteText
+      ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 4px; overflow-wrap: anywhere;">進度說明：${escapeHtml(progressNoteText)}</div>`
       : "";
 
     let statusColor = "#3b82f6";
@@ -2334,8 +2371,7 @@ items.forEach(item => {
     </div>
     <div style="font-size: 13px; font-weight: bold; min-width: 0;">
       團務進度：
-      <span class="progress-badge" style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;">${escapeHtml()}</span>
-    </div>
+<span class="progress-badge" style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;">${escapeHtml(progressStageText)}</span>    </div>
   </div>
 `;
   });
