@@ -2917,41 +2917,26 @@ window.loadFrontendSplitBoardData = loadFrontendSplitBoardData;
     document.getElementById(id)?.classList.toggle('active', key === viewName);
   });
 
-  // 自動抓出你原本頁面裡的區塊（相容各種命名）
-  const preorderEl =
-    document.getElementById('preorderView') ||
-    document.getElementById('preorderSection') ||
-    document.getElementById('groupSelectSection') ||
-    document.querySelector('.preorder-section, #groups-container')?.closest('div[id], section[id]') ||
-    null;
+  // 先把所有 .section 關掉
+  document.querySelectorAll('.section').forEach(el => {
+    el.style.display = 'none';
+  });
 
-  const queryEl =
-    document.getElementById('queryView') ||
-    document.getElementById('querySection') ||
-    document.getElementById('orderQuerySection') ||
-    document.querySelector('[id*="query" i]:not(button):not(input)') ||
-    null;
-
-  const surplusEl =
-    document.getElementById('surplusView') ||
-    document.getElementById('surplusSection') ||
-    document.querySelector('[id*="surplus" i]:not(button):not(input)') ||
-    null;
-
-  const progressEl = document.getElementById('progressView');
-
-  // 如果你原本有寫過舊的 switchView，先讓它跑一次（若沒改名就靠下面控制）
-  const setDisplay = (el, show) => {
-    if (!el) return;
-    el.style.display = show ? '' : 'none';
+  // 再打開對應的那一塊
+  const targetMap = {
+    preorder: 'preorderSection',
+    query: 'querySection',
+    surplus: 'surplusSection',
+    progress: 'progressView', // 確保你的團務進度區塊 id 是 progressView（或有加 class="section"）
   };
 
-  if (viewName === 'progress') {
-    setDisplay(preorderEl, false);
-    setDisplay(queryEl, false);
-    setDisplay(surplusEl, false);
-    setDisplay(progressEl, true);
+  const targetEl = document.getElementById(targetMap[viewName]);
+  if (targetEl) {
+    targetEl.style.display = 'block';
+  }
 
+  // 切到團務進度時才載入／渲染
+  if (viewName === 'progress') {
     const listEl = document.getElementById('frontProgressList');
     if (!window.frontGroupsProgress?.length && typeof fetchFrontGroupsProgress === 'function') {
       if (listEl) listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>`;
@@ -2962,11 +2947,6 @@ window.loadFrontendSplitBoardData = loadFrontendSplitBoardData;
     } else if (typeof renderFrontProgress === 'function') {
       renderFrontProgress();
     }
-  } else {
-    setDisplay(progressEl, false);
-    setDisplay(preorderEl, viewName === 'preorder');
-    setDisplay(queryEl, viewName === 'query');
-    setDisplay(surplusEl, viewName === 'surplus');
   }
 }
   // 🚀 強制解除卡在「載入團務列表中...」的死結
