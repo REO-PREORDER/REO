@@ -113,6 +113,19 @@
 .admin-tab-content[style*="display: block"] {
   display: block !important;
 }
+    <style>
+  @media (max-width: 640px) {
+    .progress-row,
+    .progress-row > * {
+      min-width: 0 !important;
+      max-width: 100% !important;
+    }
+    .progress-row {
+      flex-direction: column !important;
+      align-items: stretch !important;
+    }
+  }
+</style>
     </style>
 </head>
 <body>
@@ -2286,8 +2299,9 @@ items.forEach(item => {
           處理狀態：<span style="color: ${statusColor};">${escapeHtml(statusText)}</span>
         </div>
         <div style="font-size: 13px; font-weight: bold;">
-          團務進度：<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;">${escapeHtml(progressStageText)}</span>
-        </div>
+          團務進度：<span class="progress-badge" style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;max-width:100%;white-space:normal;overflow-wrap:anywhere;">${escapeHtml(progressStageText)}</span>
+        <div class="progress-row" style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:0;">
+</div>
         ${progressNoteHtml}
         ${combinedRemarkHtml}
       </div>
