@@ -2966,31 +2966,30 @@ function renderFrontProgress() {
   `).join('');
 }
 
-// 在你原本的 switchView(viewName) 裡補這幾行：
 function switchView(viewName) {
-  // 1. 切換按鈕 active 狀態（保留你原本的 preorder / query / surplus）
-  document.getElementById('btnPreorder')?.classList.toggle('active', viewName === 'preorder');
-  document.getElementById('btnQuery')?.classList.toggle('active', viewName === 'query');
-  document.getElementById('btnSurplus')?.classList.toggle('active', viewName === 'surplus');
-  document.getElementById('btnProgress')?.classList.toggle('active', viewName === 'progress');
+  const map = {
+    preorder: { btn: 'btnPreorder', view: 'preorderView' }, // 改成你原本的 ID
+    query:    { btn: 'btnQuery',    view: 'queryView' },    // 改成你原本的 ID
+    surplus:  { btn: 'btnSurplus',  view: 'surplusView' },  // 改成你原本的 ID
+    progress: { btn: 'btnProgress', view: 'progressView' },
+  };
 
-  // 2. 切換區塊顯示（把你原本的 viewId 對應補上 progressView）
-  const progressView = document.getElementById('progressView');
-  if (progressView) {
-    progressView.style.display = viewName === 'progress' ? 'block' : 'none';
-  }
-  // ...你原本隱藏/顯示 preorder、query、surplus 區塊的程式...
+  Object.entries(map).forEach(([key, { btn, view }]) => {
+    const active = key === viewName;
+    document.getElementById(btn)?.classList.toggle('active', active);
+    const el = document.getElementById(view);
+    if (el) el.style.display = active ? 'block' : 'none';
+  });
 
-  // 3. 切到進度頁時才抓一次（複用你前面寫的 fetchFrontGroupsProgress）
   if (viewName === 'progress') {
     const listEl = document.getElementById('frontProgressList');
-    if (!window.frontGroupsProgress.length && typeof fetchFrontGroupsProgress === 'function') {
-      if (listEl) listEl.innerHTML = `<div style="padding: 14px; color: #a1a1aa; font-size: 13px;">載入中...</div>`;
+    if (!window.frontGroupsProgress?.length && typeof fetchFrontGroupsProgress === 'function') {
+      if (listEl) listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>`;
       fetchFrontGroupsProgress().then(rows => {
         window.frontGroupsProgress = rows;
         renderFrontProgress();
       });
-    } else {
+    } else if (typeof renderFrontProgress === 'function') {
       renderFrontProgress();
     }
   }
