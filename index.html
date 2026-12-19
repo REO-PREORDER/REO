@@ -2081,30 +2081,32 @@ function renderCustomerOrders() {
   let searchResult = document.getElementById('searchResult');
   if (!searchResult) return;
 
-  const ordersList = Array.isArray(currentCustomerOrders) ? currentCustomerOrders : [];
-
   // 自動從所有訂單的「團務名稱」中解析出出現過的月份
   let monthSet = new Set();
-  ordersList.forEach(order => {
+  currentCustomerOrders.forEach(order => {
     let gName = order["團務名稱"] || "";
     let match = gName.match(/(\d{1,2})\s*月/);
     if (match) {
-      monthSet.add(match[1] + "月");
+      monthSet.add(match[1] + "月"); // 例如 "1月", "12月"
     }
   });
 
   // 將月份排序
-  let sortedMonths = Array.from(monthSet).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  let sortedMonths = Array.from(monthSet).sort((a, b) => parseInt(a) - parseInt(b));
 
   // 取得目前下拉選單選中的月份（若尚未建立則預設空字串）
   let existingSelect = document.getElementById('customerMonthFilter');
   let selectedMonth = existingSelect ? existingSelect.value : "";
 
   // 根據選中的月份過濾訂單
-  let filtered = ordersList.filter(order => {
+  let filtered = currentCustomerOrders.filter(order => {
     if (!selectedMonth) return true;
     let gName = order["團務名稱"] || "";
+    
+    // 把團務名稱裡所有類似 "數字月" 的詞全部找出來（例如 ["11月"] 或 ["1月"]）
     let matches = gName.match(/\d+月/g) || [];
+    
+    // 檢查裡面有沒有「剛好等於」所選月份的項目
     return matches.includes(selectedMonth);
   });
 
@@ -2115,9 +2117,9 @@ function renderCustomerOrders() {
   });
 
   let filterBarHtml = `
-    <div style="background: #18181b; border: 1px solid #27272a; padding: 10px; border-radius: 8px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;">
-      <span style="font-size: 13px; color: #a1a1aa; flex-shrink: 0;">篩選預購月份：</span>
-      <select id="customerMonthFilter" onchange="renderCustomerOrders()" style="background: #27272a; color: #fff; border: 1px solid #3f3f46; padding: 6px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; flex: 1 1 180px; min-width: 0; max-width: 100%;">
+    <div style="background: #18181b; border: 1px solid #27272a; padding: 10px; border-radius: 8px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+      <span style="font-size: 13px; color: #a1a1aa;">篩選預購月份：</span>
+      <select id="customerMonthFilter" onchange="renderCustomerOrders()" style="background: #27272a; color: #fff; border: 1px solid #3f3f46; padding: 6px 10px; border-radius: 6px; font-size: 13px; cursor: pointer;">
         ${monthOptions}
       </select>
     </div>
@@ -2128,11 +2130,10 @@ function renderCustomerOrders() {
     return;
   }
 
-  // 1. 建團務進度與封面圖對照表（支援 id、去餘量後綴、去空白/大小寫差異）
+// 1. 建團務進度與封面圖對照表（支援 id、去餘量後綴、去空白/大小寫差異）
   const normalizeGroupKey = (s) =>
     String(s || '')
-      .replace(/\s*[\(（]餘量認領[\)）]\s*/g, '')
-      .replace(/\s*餘量登記\s*$/g, '')
+      .replace(/\s*\(餘量認領\)\s*/g, '')
       .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase();
@@ -2147,7 +2148,7 @@ function renderCustomerOrders() {
     const info =
       typeof getFrontProgressDisplay === 'function'
         ? getFrontProgressDisplay(g)
-        : { stage: g.progress_stage || g['團務進度'] || '進度更新中', note: g.progress_note || '' };
+        : { stage: g.progress_stage || '進度更新中', note: g.progress_note || '' };
 
     if (g.id !== undefined && g.id !== null) {
       progressById.set(String(g.id), info);
@@ -2187,14 +2188,16 @@ function renderCustomerOrders() {
     let rawDate = order["created_at"] || order["填單時間"] || order["下單時間"] || "";
     let formattedDate = rawDate ? new Date(rawDate).toLocaleString('zh-TW', { hour12: false }) : "無紀錄";
 
-    let isSurplus = groupName.includes("餘量認領") || groupName.includes("餘量登記") || adminRemark.includes("餘量認領");
+    // 判斷是否為餘量認領（用管理員備註或團務名稱判斷）
+    let isSurplus = groupName.includes("餘量認領") || adminRemark.includes("餘量認領");
 
     let typeBadge = isSurplus
       ? `<span style="background: #059669; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px;">餘量登記</span>`
       : `<span style="background: #2563eb; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px;">預購填單</span>`;
 
-    let cleanTitle = groupName.replace(/\s*[\(（]餘量認領[\)）]/g, "").trim();
+    let cleanTitle = groupName.replace(/\s*\(餘量認領\)/g, "").trim();
 
+    // 先宣告 gId，再同時用於備援圖與團務進度對照
     const gId = order.group_id ?? order["團務ID"] ?? order["團務id"];
 
     const fallbackImgUrl =
@@ -2209,9 +2212,9 @@ function renderCustomerOrders() {
       progressByName.get(normalizeGroupKey(groupName)) ||
       { stage: "進度更新中", note: "" };
 
-    const progressStageText = progressInfo.stage || order["團務進度"] || "進度更新中";
+    const progressStageText = progressInfo.stage || "進度更新中";
     const progressNoteHtml = progressInfo.note
-      ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 4px; overflow-wrap: anywhere;">進度說明：${escapeHtml(progressInfo.note)}</div>`
+      ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 4px;">進度說明：${escapeHtml(progressInfo.note)}</div>`
       : "";
 
     let statusColor = "#3b82f6";
@@ -2222,61 +2225,83 @@ function renderCustomerOrders() {
     if (statusText === "已取消") statusColor = "#ef4444";
 
     let itemsHtml = "";
-    let items = Array.isArray(order["訂單內容"]) ? order["訂單內容"] : [];
-    const noImgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa; flex-shrink:0;">無圖</div>`;
+    let items = order["訂單內容"] || [];
+    const noImgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</div>`;
     const safeFallbackUrl = typeof fallbackImgUrl === "string" ? fallbackImgUrl : "";
 
-    items.forEach(item => {
-      const category = item.category || item["分類"] || item["商品分類"] || "";
-      const rawImg =
-        item.img || item.image || item.imgUrl || item.image_url ||
-        item.picture || item.photo || item["圖片"] || item["圖片網址"] || item.images || "";
+    const extractItemImgList = (it) => {
+      const raw =
+        it?.img ?? it?.image ?? it?.imgUrl ?? it?.image_url ??
+        it?.picture ?? it?.photo ?? it?.pic ?? it?.thumb ?? it?.thumbnail ?? it?.cover ??
+        it?.["圖片"] ?? it?.["圖片網址"] ?? it?.["商品圖片"] ?? it?.images ?? "";
 
-      const urls = (Array.isArray(rawImg) ? rawImg : String(rawImg).split(/[\r\n,，\s]+/))
-        .map(u => String(u || "").trim())
-        .filter(Boolean);
-
-      const fallback = safeFallbackUrl || "";
-      const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
-
-      const renderImg = (src, size) => {
-        const initialSrc = toSrc(src);
-        const fallbackSrc = fallback ? toSrc(fallback) : "";
-        return `
-          <img
-            src="${escapeHtml(initialSrc)}"
-            data-src="${escapeHtml(initialSrc)}"
-            title="點擊放大圖片"
-            style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; margin-right:8px; background:#121212; cursor:zoom-in; flex-shrink:0;"
-            onclick="event.stopPropagation(); if (typeof openLightbox === 'function') openLightbox(this.dataset.src || this.src);"
-            onerror="if(this.dataset.fb){this.remove();}else{this.dataset.fb='1';${fallbackSrc ? `this.dataset.src='${escapeHtml(fallbackSrc)}'; this.src='${escapeHtml(fallbackSrc)}';` : `this.remove();`}}"
-          >
-        `;
-      };
-
-      let imgTag = noImgTag;
-      if (urls.length > 1) {
-        imgTag = `<div style="display:flex; gap:4px; flex-wrap:wrap; margin-right:6px;">${urls.map(u => renderImg(u, 40)).join("")}</div>`;
-      } else if (urls.length === 1) {
-        imgTag = renderImg(urls[0], 45);
-      } else if (fallback) {
-        imgTag = renderImg(fallback, 45);
+      if (Array.isArray(raw)) {
+        return raw.map(u => String(u || "").trim()).filter(Boolean);
       }
+      const str = String(raw || "").trim();
+      if (!str) return [];
+      if (str.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(str);
+          if (Array.isArray(parsed)) {
+            return parsed.map(u => String(u || "").trim()).filter(Boolean);
+          }
+        } catch (_) {}
+      }
+      return str.split(/[\r\n,，\s]+/).map(u => u.trim()).filter(Boolean);
+    };
 
-      const categoryBadge = category
-        ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
-        : "";
+items.forEach(item => {
+  const category = item.category || item["分類"] || item["商品分類"] || "";
+  const rawImg =
+    item.img || item.image || item.imgUrl || item.image_url ||
+    item.picture || item.photo || item["圖片"] || item["圖片網址"] || item.images || "";
 
-      itemsHtml += `
-        <div style="margin-bottom:8px; font-size:13px; color:#e4e4e7; display:flex; align-items:center; min-width:0;">
-          ${imgTag}
-          <div style="min-width:0; overflow-wrap:anywhere;">
-            <div>${categoryBadge}<strong style="color:#fff;">${escapeHtml(item.name || item["商品名稱"])}</strong></div>
-            <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">數量: ${escapeHtml(item.qty || item["數量"])} | 單價: $${escapeHtml(item.price || item["單價"] || 0)}</div>
-          </div>
-        </div>
-      `;
-    });
+  const urls = (Array.isArray(rawImg) ? rawImg : String(rawImg).split(/[\r\n,，\s]+/))
+    .map(u => String(u || "").trim())
+    .filter(Boolean);
+
+  const fallback = safeFallbackUrl || "";
+  const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
+
+  const renderImg = (src, size) => {
+  const initialSrc = toSrc(src);
+  const fallbackSrc = fallback ? toSrc(fallback) : "";
+  return `
+    <img
+      src="${escapeHtml(initialSrc)}"
+      data-src="${escapeHtml(initialSrc)}"
+      title="點擊放大圖片"
+      style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; margin-right:8px; background:#121212; cursor:zoom-in;"
+      onclick="event.stopPropagation(); if (typeof openLightbox === 'function') openLightbox(this.dataset.src || this.src);"
+      onerror="if(this.dataset.fb){this.remove();}else{this.dataset.fb='1';${fallbackSrc ? `this.dataset.src='${escapeHtml(fallbackSrc)}'; this.src='${escapeHtml(fallbackSrc)}';` : `this.remove();`}}"
+    >
+  `;
+};
+
+  let imgTag = noImgTag;
+  if (urls.length > 1) {
+    imgTag = `<div style="display:flex; gap:4px; flex-wrap:wrap; margin-right:6px;">${urls.map(u => renderImg(u, 40)).join("")}</div>`;
+  } else if (urls.length === 1) {
+    imgTag = renderImg(urls[0], 45);
+  } else if (fallback) {
+    imgTag = renderImg(fallback, 45);
+  }
+
+  const categoryBadge = category
+    ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
+    : "";
+
+  itemsHtml += `
+    <div style="margin-bottom:8px; font-size:13px; color:#e4e4e7; display:flex; align-items:center;">
+      ${imgTag}
+      <div>
+        <div>${categoryBadge}<strong style="color:#fff;">${escapeHtml(item.name || item["商品名稱"])}</strong></div>
+        <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">數量: ${escapeHtml(item.qty || item["數量"])} | 單價: $${escapeHtml(item.price || item["單價"] || 0)}</div>
+      </div>
+    </div>
+  `;
+});
 
     let notesArr = [];
     if (buyerRemark) notesArr.push(`<span style="color: #cbd5e1;"><strong>買家備註：</strong>${escapeHtml(buyerRemark)}</span>`);
@@ -2288,37 +2313,58 @@ function renderCustomerOrders() {
          </div>`
       : "";
 
-    html += `
-      <div style="background: #18181b; border: 1px solid #27272a; padding: 14px; border-radius: 8px; margin-bottom: 12px; color: #fff; text-align: left; min-width: 0; overflow-wrap: anywhere;">
-        <div style="font-weight: bold; font-size: 14px; margin-bottom: 6px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; min-width: 0;">
-          <span style="min-width: 0; overflow-wrap: anywhere;">團務名稱：${escapeHtml(cleanTitle)} ${typeBadge}</span>
-          <span style="font-size: 12px; color: #38bdf8; background: #0369a133; padding: 2px 6px; border-radius: 4px; flex-shrink: 0;">訂單編號: #${escapeHtml(orderId)}</span>
-        </div>
-        <div style="font-size: 12px; color: #a1a1aa; margin-bottom: 8px;">
-          下單時間：${escapeHtml(formattedDate)}
-        </div>
-        <div style="font-size: 13px; color: #aaa; margin-bottom: 6px;">預購/認領項目：</div>
-        <div style="background: #09090b; padding: 10px; border-radius: 6px; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere;">
-          ${itemsHtml}
-        </div>
-        <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">
-          金額總計：<span style="color: #60a5fa;">$${escapeHtml(order["總金額"])}</span>
-        </div>
-        <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">
-          處理狀態：<span style="color: ${statusColor};">${escapeHtml(statusText)}</span>
-        </div>
-        <div style="font-size: 13px; font-weight: bold; min-width: 0;">
-          團務進度：
-          <span class="progress-badge" style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;">${escapeHtml(progressStageText)}</span>
-          ${progressNoteHtml}
-        </div>
-        ${combinedRemarkHtml}
-      </div>
-    `;
+   html += `
+  <div style="background: #18181b; border: 1px solid #27272a; padding: 14px; border-radius: 8px; margin-bottom: 12px; color: #fff; text-align: left; min-width: 0; overflow-wrap: anywhere;">
+    <div style="font-weight: bold; font-size: 14px; margin-bottom: 6px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; min-width: 0;">
+      <span style="min-width: 0; overflow-wrap: anywhere;">團務名稱：${escapeHtml(cleanTitle)} ${typeBadge}</span>
+      <span style="font-size: 12px; color: #38bdf8; background: #0369a133; padding: 2px 6px; border-radius: 4px; flex-shrink: 0;">訂單編號: #${escapeHtml(orderId)}</span>
+    </div>
+    <div style="font-size: 12px; color: #a1a1aa; margin-bottom: 8px;">
+      下單時間：${escapeHtml(formattedDate)}
+    </div>
+    <div style="font-size: 13px; color: #aaa; margin-bottom: 6px;">預購/認領項目：</div>
+    <div style="background: #09090b; padding: 10px; border-radius: 6px; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere;">
+      ${itemsHtml}
+    </div>
+    <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">
+      金額總計：<span style="color: #60a5fa;">$${escapeHtml(order["總金額"])}</span>
+    </div>
+    <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">
+      處理狀態：<span style="color: ${statusColor};">${escapeHtml(statusText)}</span>
+    </div>
+    <div style="font-size: 13px; font-weight: bold; min-width: 0;">
+      團務進度：
+      <span class="progress-badge" style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;">${escapeHtml()}</span>
+    </div>
+  </div>
+`;
   });
 
   searchResult.innerHTML = html;
 }
+// 餘量封面圖放大（自動解碼 + 防被原本燈箱吃掉/蓋住）
+window.openSurplusLightbox = function(rawUrl) {
+  let url = String(rawUrl || '').trim();
+  if (!url) return;
+  try {
+    if (/%[0-9A-Fa-f]{2}/.test(url)) {
+      url = decodeURIComponent(url);
+    }
+  } catch (_) {}
+
+  if (typeof window.openLightbox === 'function' && window.openLightbox !== window.openSurplusLightbox) {
+    try {
+      window.openLightbox(url);
+      // 若呼叫完 80ms 內畫面仍沒有可見的燈箱/放大圖，改用備援遮罩
+      setTimeout(() => {
+        const hasVisibleModal = Array.from(document.querySelectorAll('[id*="lightbox" i], [class*="lightbox" i], [id*="modal" i]'))
+          .some(el => el.id !== 'reoSurplusLightbox' && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 120);
+        if (!hasVisibleModal) showFallbackLightbox(url);
+      }, 80);
+      return;
+    } catch (_) {}
+  }
+  showFallbackLightbox(url);
 
   function showFallbackLightbox(targetUrl) {
     document.getElementById('reoSurplusLightbox')?.remove();
