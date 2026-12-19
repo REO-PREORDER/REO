@@ -568,27 +568,67 @@ async function loadOrderStats() {
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth(); // 0~11
 
-    // 1. 篩選出「已結單」且「截單時間落在當月」的團務名稱集合
-    const targetGroupNames = new Set();
-    groups.forEach(g => {
-      if (g['isExpired'] === true) {
-        let deadlineStr = g['截單時間'];
-        if (deadlineStr && !deadlineStr.includes('未定')) {
-          let normalized = deadlineStr
-            .replace(/：/g, ':')
-            .replace(/-/g, '/')
-            .replace(/年|月/g, '/')
-            .replace(/日/g, '');
-          
-          normalized = normalized.replace(/^(\d{4})(\d{2})\//, '$1/$2/$3');
-          let deadlineDate = new Date(normalized);
+    const normalizeGroupName = (name) =>
+      String(name || '')
+        .replace(/\s*[\(（]\s*餘量(?:認領\vert{}登記)\s*[\)）]\s*/g, '')
+        .replace(/\s*餘量(?:認領|登記)\s*$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
 
-          if (!isNaN(deadlineDate.getTime())) {
-            if (deadlineDate.getFullYear() === currentYear && deadlineDate.getMonth() === currentMonth) {
-              if (g['團務名稱']) {
-                targetGroupNames.add(g['團務名稱'].trim());
-              }
-            }
+    const parseDeadline = (raw) => {
+      if (!raw) return null;
+      const str = String(raw).trim();
+      if (!str || str.includes('未定')) return null;
+
+      const cleaned = str
+        .replace(/：/g, ':')
+        .replace(/年|月/g, '/')
+        .replace(/日/g, '')
+        .replace(/-/g, '/')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const m = cleaned.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+      if (m) {
+        const dt = new Date(
+          Number(m[1]),
+          Number(m[2]) - 1,
+          Number(m[3]),
+          Number(m[4] || 0),
+          Number(m[5] || 0),
+          Number(m[6] || 0)
+        );
+        return Number.isNaN(dt.getTime()) ? null : dt;
+      }
+
+      const fallback = new Date(cleaned);
+      return Number.isNaN(fallback.getTime()) ? null : fallback;
+    };
+
+    const parseMoney = (val) => {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      const cleaned = String(val ?? '').replace(/[^0-9.-]/g, '');
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : 0;
+    };
+
+    // 1. 篩選出「已結單且截單時間落在當月」的團務名稱集合與 ID 對照
+    const targetGroupKeys = new Set();
+    const groupIdToKey = new Map();
+
+    groups.forEach(g => {
+      const isClosed = g['isExpired'] === true || g['isExpired'] === 'true' || g['已結單'] === true;
+      if (!isClosed) return;
+
+      const deadlineDate = parseDeadline(g['截單時間']);
+      if (!deadlineDate) return;
+
+      if (deadlineDate.getFullYear() === currentYear && deadlineDate.getMonth() === currentMonth) {
+        const normName = normalizeGroupName(g['團務名稱']);
+        if (normName) {
+          targetGroupKeys.add(normName);
+          if (g.id !== undefined && g.id !== null) {
+            groupIdToKey.set(String(g.id), normName);
           }
         }
       }
@@ -597,28 +637,35 @@ async function loadOrderStats() {
     let currentMonthRevenue = 0;
     cachedRevenueBreakdown = {}; // 重置明細快取
 
-    // 2. 走訪所有訂單進行加總與分類
+    // 2. 只納入「已成立」與「已變更」訂單進行加總與歸戶
+    const allowedStatuses = new Set(['已成立', '已變更']);
+
     orders.forEach(order => {
-      let rawStatus = String(order['處理狀態'] || order['status'] || '').trim();
-      if (rawStatus === '已取消' || rawStatus === '待確認' || rawStatus === '') return;
+      const rawStatus = String(order['處理狀態'] || order['status'] || '').trim();
+      if (!allowedStatuses.has(rawStatus)) return;
 
-      let orderGroup = (order['團務名稱'] || '').trim();
-      let cleanGroup = orderGroup.replace(/\s*\(餘量認領\)/g, '').trim();
+      const orderGroupId = order.group_id ?? order['團務ID'] ?? order['團務id'];
+      const mappedById = orderGroupId != null ? groupIdToKey.get(String(orderGroupId)) : '';
+      const cleanOrderGroup = normalizeGroupName(order['團務名稱']);
+      const keyGroup = mappedById || (targetGroupKeys.has(cleanOrderGroup) ? cleanOrderGroup : '');
 
-      if (targetGroupNames.has(orderGroup) || targetGroupNames.has(cleanGroup)) {
-        let qty = Number(order['數量'] || order['qty'] || 1);
-        let price = Number(order['單價'] || order['price'] || 0);
-        let subtotal = order['總金額'] ? Number(order['總金額']) : (qty * price);
-        
-        currentMonthRevenue += subtotal;
+      if (!keyGroup || !targetGroupKeys.has(keyGroup)) return;
 
-        let keyGroup = targetGroupNames.has(orderGroup) ? orderGroup : cleanGroup;
-        if (!cachedRevenueBreakdown[keyGroup]) {
-          cachedRevenueBreakdown[keyGroup] = { 訂單數: 0, 總金額: 0 };
-        }
-        cachedRevenueBreakdown[keyGroup].訂單數 += 1;
-        cachedRevenueBreakdown[keyGroup].總金額 += subtotal;
+      const qty = parseMoney(order['數量'] ?? order['qty'] ?? 1) || 1;
+      const price = parseMoney(order['單價'] ?? order['price'] ?? 0);
+      const rawTotal = order['總金額'];
+      const subtotal =
+        rawTotal !== undefined && rawTotal !== null && String(rawTotal).trim() !== ''
+          ? parseMoney(rawTotal)
+          : qty * price;
+
+      currentMonthRevenue += subtotal;
+
+      if (!cachedRevenueBreakdown[keyGroup]) {
+        cachedRevenueBreakdown[keyGroup] = { 訂單數: 0, 總金額: 0 };
       }
+      cachedRevenueBreakdown[keyGroup].訂單數 += 1;
+      cachedRevenueBreakdown[keyGroup].總金額 += subtotal;
     });
 
     // 3. 渲染總金額到畫面上
@@ -635,7 +682,6 @@ async function loadOrderStats() {
   }
 }
 window.loadOrderStats = loadOrderStats;
-
 // 點擊卡片時展開/收合明細
 function toggleRevenueDetails() {
   const container = document.getElementById('revenueDetailsContainer');
