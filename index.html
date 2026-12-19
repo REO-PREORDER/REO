@@ -1942,7 +1942,36 @@ function updateCartSummary() {
  } // <--- 這裡結束 submitOrder 函式 // <--- 這裡結束 submitOrder 函式
 // 全域變數：暫存目前查詢到的客戶訂單
 let currentCustomerOrders = [];
+async function getGroupProgressMap() {
+  const client =
+    window.db ||
+    (typeof db !== 'undefined' ? db : null) ||
+    window.supabaseClient ||
+    window.sb ||
+    null;
 
+  let groups = Array.isArray(window.frontGroupsProgress) ? window.frontGroupsProgress : [];
+
+  if (groups.length === 0 && client) {
+    const res = await client
+      .from('groups')
+      .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note');
+    groups = Array.isArray(res?.data) ? res.data : [];
+    window.frontGroupsProgress = groups;
+  }
+
+  const byId = new Map();
+  const byName = new Map();
+  groups.forEach(g => {
+    const info = typeof getFrontProgressDisplay === 'function'
+      ? getFrontProgressDisplay(g)
+      : { stage: g.progress_stage || '處理中', note: g.progress_note || '' };
+    if (g.id !== undefined && g.id !== null) byId.set(String(g.id), info);
+    if (g['團務名稱']) byName.set(String(g['團務名稱']).trim(), info);
+  });
+
+  return { byId, byName };
+}
 // 1. 查詢個人訂單記錄
 async function queryOrder() {
   let searchKey = document.getElementById('searchKey').value.trim();
@@ -2028,6 +2057,27 @@ function renderCustomerOrders() {
     return;
   }
 
+// 1. 建團務進度對照表（若外層已有 await getGroupProgressMap()，可直接沿用）
+  const progressGroups = Array.isArray(window.frontGroupsProgress) ? window.frontGroupsProgress : [];
+  const progressById = new Map();
+  const progressByName = new Map();
+  progressGroups.forEach(g => {
+    const info = typeof getFrontProgressDisplay === 'function'
+      ? getFrontProgressDisplay(g)
+      : { stage: g.progress_stage || '進度更新中', note: g.progress_note || '' };
+    if (g.id !== undefined && g.id !== null) progressById.set(String(g.id), info);
+    if (g['團務名稱']) progressByName.set(String(g['團務名稱']).trim(), info);
+  });
+
+  const escapeHtml = (v) =>
+    typeof escapeProgressText === 'function'
+      ? escapeProgressText(v)
+      : String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
   // 組裝訂單卡片清單
   let html = filterBarHtml;
   filtered.forEach(order => {
@@ -2041,11 +2091,24 @@ function renderCustomerOrders() {
     // 判斷是否為餘量認領（用管理員備註或團務名稱判斷）
     let isSurplus = groupName.includes("餘量認領") || adminRemark.includes("餘量認領");
 
-    let typeBadge = isSurplus 
+    let typeBadge = isSurplus
       ? `<span style="background: #059669; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px;">餘量登記</span>`
       : `<span style="background: #2563eb; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px;">預購填單</span>`;
 
-    let cleanTitle = groupName.replace(" (餘量認領)", "").replace(" (餘量認領)", "");
+    let cleanTitle = groupName.replace(/\s*\(餘量認領\)/g, "").trim();
+
+    // 2. 對照團務進度（優先用 group_id，找不到再用團務名稱）
+    const gId = order.group_id ?? order["團務ID"] ?? order["團務id"];
+    const progressInfo =
+      (gId !== undefined && gId !== null && progressById.get(String(gId))) ||
+      progressByName.get(cleanTitle) ||
+      progressByName.get(groupName.trim()) ||
+      { stage: "進度更新中", note: "" };
+
+    const progressStageText = progressInfo.stage || "進度更新中";
+    const progressNoteHtml = progressInfo.note
+      ? `<div style="font-size: 12px; color: #fbbf24; margin-top: 4px;">進度說明：${escapeHtml(progressInfo.note)}</div>`
+      : "";
 
     let statusColor = "#3b82f6";
     let statusText = order["處理狀態"] || "待處理";
@@ -2059,13 +2122,13 @@ function renderCustomerOrders() {
     items.forEach(item => {
       let imgUrl = item.img || item.image || item.picture || item["圖片"] || item["圖片網址"] || "";
       let category = item.category || item["分類"] || item["商品分類"] || "";
-      
+
       let imgTag = "";
       if (imgUrl) {
         let urlList = String(imgUrl).split(/[\r\n,，\s]+/).filter(u => u.trim() !== "");
         if (urlList.length > 1) {
-          imgTag = `<div style="display: flex; gap: 4px; flex-wrap: wrap; margin-right: 10px;">` + 
-            urlList.map(url => `<img src="${formatImageUrl(url.trim())}" style="width:40px; height:40px; object-fit:contain; border-radius:4px;">`).join("") + 
+          imgTag = `<div style="display: flex; gap: 4px; flex-wrap: wrap; margin-right: 10px;">` +
+            urlList.map(url => `<img src="${formatImageUrl(url.trim())}" style="width:40px; height:40px; object-fit:contain; border-radius:4px;">`).join("") +
             `</div>`;
         } else {
           imgTag = `<img src="${formatImageUrl(urlList[0].trim())}" style="width:45px; height:45px; object-fit:contain; border-radius:6px; margin-right:10px;">`;
@@ -2073,26 +2136,25 @@ function renderCustomerOrders() {
       } else {
         imgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</div>`;
       }
-      let categoryBadge = category 
-        ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${category}</span>`
+      let categoryBadge = category
+        ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
         : "";
 
       itemsHtml += `
         <div style="margin-bottom: 8px; font-size: 13px; color: #e4e4e7; display: flex; align-items: center;">
           ${imgTag}
           <div>
-            <div>${categoryBadge}<strong style="color:#fff;">${item.name || item["商品名稱"]}</strong></div>
-            <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">數量: ${item.qty || item["數量"]} | 單價: $${item.price || item["單價"] || 0}</div>
+            <div>${categoryBadge}<strong style="color:#fff;">${escapeHtml(item.name || item["商品名稱"])}</strong></div>
+            <div style="font-size:12px; color:#a1a1aa; margin-top:2px;">數量: ${escapeHtml(item.qty || item["數量"])} | 單價: $${escapeHtml(item.price || item["單價"] || 0)}</div>
           </div>
         </div>`;
     });
 
-    // 💡 結合買家備註與管理員備註（若同一行顯示可以用 flex / 間距處理）
     let notesArr = [];
-    if (buyerRemark) notesArr.push(`<span style="color: #cbd5e1;"><strong>買家備註：</strong>${buyerRemark}</span>`);
-    if (adminRemark) notesArr.push(`<span style="color: #fbbf24;"><strong>管理員備註：</strong>${adminRemark}</span>`);
+    if (buyerRemark) notesArr.push(`<span style="color: #cbd5e1;"><strong>買家備註：</strong>${escapeHtml(buyerRemark)}</span>`);
+    if (adminRemark) notesArr.push(`<span style="color: #fbbf24;"><strong>管理員備註：</strong>${escapeHtml(adminRemark)}</span>`);
 
-    let combinedRemarkHtml = notesArr.length > 0 
+    let combinedRemarkHtml = notesArr.length > 0
       ? `<div style="margin-top: 8px; font-size: 12px; color: #a1a1aa; border-top: 1px dashed #3f3f46; padding-top: 6px; display: flex; gap: 12px; flex-wrap: wrap;">
           ${notesArr.join(" | ")}
          </div>`
@@ -2101,22 +2163,26 @@ function renderCustomerOrders() {
     html += `
       <div style="background: #18181b; border: 1px solid #27272a; padding: 14px; border-radius: 8px; margin-bottom: 12px; color: #fff; text-align: left;">
         <div style="font-weight: bold; font-size: 14px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
-          <span>團務名稱：${cleanTitle} ${typeBadge}</span>
-          <span style="font-size: 12px; color: #38bdf8; background: #0369a133; padding: 2px 6px; border-radius: 4px;">訂單編號: #${orderId}</span>
+          <span>團務名稱：${escapeHtml(cleanTitle)} ${typeBadge}</span>
+          <span style="font-size: 12px; color: #38bdf8; background: #0369a133; padding: 2px 6px; border-radius: 4px;">訂單編號: #${escapeHtml(orderId)}</span>
         </div>
         <div style="font-size: 12px; color: #a1a1aa; margin-bottom: 8px;">
-          下單時間：${formattedDate}
+          下單時間：${escapeHtml(formattedDate)}
         </div>
         <div style="font-size: 13px; color: #aaa; margin-bottom: 6px;">預購/認領項目：</div>
         <div style="background: #09090b; padding: 10px; border-radius: 6px; margin-bottom: 8px;">
           ${itemsHtml}
         </div>
         <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">
-          金額總計：<span style="color: #60a5fa;">$${order["總金額"]}</span>
+          金額總計：<span style="color: #60a5fa;">$${escapeHtml(order["總金額"])}</span>
+        </div>
+        <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">
+          處理狀態：<span style="color: ${statusColor};">${escapeHtml(statusText)}</span>
         </div>
         <div style="font-size: 13px; font-weight: bold;">
-          處理狀態：<span style="color: ${statusColor};">${statusText}</span>
+          團務進度：<span style="display:inline-block;padding:2px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;">${escapeHtml(progressStageText)}</span>
         </div>
+        ${progressNoteHtml}
         ${combinedRemarkHtml}
       </div>
     `;
