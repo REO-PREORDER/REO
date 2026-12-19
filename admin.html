@@ -558,15 +558,27 @@ async function loadOrderStats() {
         .replace(/\s*[\(（]\s*餘量(?:認領|登記)?\s*[\)）]\s*/g, '')
         .replace(/\s*餘量(?:認領|登記)\s*$/g, '')
         .replace(/[\s\u3000]+/g, ' ')
-        .trim();
+        .trim()
+        .toLowerCase();
 
     const parseDeadline = (raw) => {
       if (!raw || String(raw).includes('未定')) return null;
-      const cleaned = String(raw).replace(/：/g, ':').replace(/年|月/g, '/').replace(/日/g, '').replace(/-/g, '/').trim();
+      const cleaned = String(raw)
+        .replace(/：/g, ':')
+        .replace(/年|月/g, '/')
+        .replace(/日/g, '')
+        .replace(/-/g, '/')
+        .trim();
       const m = cleaned.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
       if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
       const d = new Date(cleaned);
       return Number.isNaN(d.getTime()) ? null : d;
+    };
+
+    const parseMoney = (val) => {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      const n = Number(String(val ?? 0).replace(/[^0-9.-]/g, ''));
+      return Number.isFinite(n) ? n : 0;
     };
 
     let allOrders = [];
@@ -583,11 +595,24 @@ async function loadOrderStats() {
 
     const now = new Date();
     const targetNames = new Set();
+    const targetGroupIds = new Set();
+    const keyToDisplayName = new Map();
+
     (groups || []).forEach(g => {
       const d = parseDeadline(g['截單時間']);
-      if (g['isExpired'] === true && d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) {
-        const k = norm(g['團務名稱']);
-        if (k) targetNames.add(k);
+      const isClosed = g['isExpired'] === true || g['isExpired'] === 'true' || g['已結單'] === true;
+      if (isClosed && d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) {
+        const rawName = String(g['團務名稱'] || '').trim();
+        const k = norm(rawName);
+        if (k) {
+          targetNames.add(k);
+          if (!keyToDisplayName.has(k)) {
+            keyToDisplayName.set(k, rawName.replace(/\s*[\(（]\s*餘量(?:認領|登記)?\s*[\)）]\s*/g, '').trim());
+          }
+        }
+        if (g.id !== undefined && g.id !== null) {
+          targetGroupIds.add(String(g.id));
+        }
       }
     });
 
@@ -598,14 +623,23 @@ async function loadOrderStats() {
       const st = String(o['處理狀態'] || '').trim();
       if (st !== '已成立' && st !== '已變更') return;
 
+      const rawGroupId = o.group_id ?? o['團務ID'] ?? o['團務id'];
+      const hitById = rawGroupId != null && targetGroupIds.has(String(rawGroupId));
       const key = norm(o['團務名稱']);
-      if (!targetNames.has(key)) return;
+      const hitByName = key && targetNames.has(key);
 
-      const subtotal = Number(String(o['總金額'] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
+      if (!hitById && !hitByName) return;
+
+      const displayKey = keyToDisplayName.get(key) || String(o['團務名稱'] || '').trim();
+      const subtotal = parseMoney(o['總金額']);
+
       totalRevenue += subtotal;
-      if (!cachedRevenueBreakdown[key]) cachedRevenueBreakdown[key] = { 訂單數: 0, 總金額: 0 };
-      cachedRevenueBreakdown[key].訂單數 += 1;
-      cachedRevenueBreakdown[key].總金額 += subtotal;
+      if (!cachedRevenueBreakdown[displayKey]) {
+        cachedRevenueBreakdown[displayKey] = { 訂單數: 0, 總金額: 0, orderIds: [] };
+      }
+      cachedRevenueBreakdown[displayKey].訂單數 += 1;
+      cachedRevenueBreakdown[displayKey].總金額 += subtotal;
+      cachedRevenueBreakdown[displayKey].orderIds.push(o.id);
     });
 
     const el = document.getElementById('currentMonthRevenueDisplay');
