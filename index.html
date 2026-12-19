@@ -2988,20 +2988,32 @@ async function loadAndRenderFrontProgress() {
     return;
   }
 
-  // 先抓全部團務（不加任何 filter，直接全列）
-  const { data, error } = await client
-    .from('groups')
-    .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
-    .order('id', { ascending: false });
+  try {
+    const res = await client
+      .from('groups')
+      .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
+      .order('id', { ascending: false });
 
-  if (error) {
-    console.error('載入團務進度失敗：', error);
-    listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">載入失敗：${escapeProgressText(error.message)}</div>`;
-    return;
+    if (res?.error) {
+      console.error('載入團務進度失敗：', res.error);
+      listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">載入失敗：${escapeProgressText(res.error.message || res.error)}</div>`;
+      return;
+    }
+
+    const rows = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.data?.data)
+          ? res.data.data
+          : [];
+
+    window.frontGroupsProgress = rows;
+    renderFrontProgress();
+  } catch (err) {
+    console.error('loadAndRenderFrontProgress 例外：', err);
+    listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">載入例外：${escapeProgressText(err?.message || err)}</div>`;
   }
-
-  window.frontGroupsProgress = Array.isArray(data) ? data : [];
-  renderFrontProgress();
 }
 
 function renderFrontProgress() {
