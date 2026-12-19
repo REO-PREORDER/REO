@@ -1017,39 +1017,64 @@ function toggleInlineEdit(groupId) {
     let target = cachedGroupsList.find(g => String(g.id) === String(groupId));
     if (!target) return;
 
-    container.style.display = 'table-row';
-    contentBox.innerHTML = `
-        <h4 style="color: #3b82f6; margin-top: 0; margin-bottom: 12px;">✏️ 編輯團務資料：${target['團務名稱']}</h4>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-            <div>
-                <label style="font-size: 11px; color: #aaa;">團務名稱</label>
-              <input type="text" id="edit_name_${groupId}" value="${target['團務名稱'] || ''}" data-old-name="${target['團務名稱'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
-            <div>
-                <label style="font-size: 11px; color: #aaa;">截單時間</label>
-                <input type="text" id="edit_deadline_${groupId}" value="${target['截單時間'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
-            </div>
+   container.style.display = 'table-row';
+const currentStage = target.progress_stage || '';
+const currentNote = target.progress_note || '';
+const stages = [
+    '開團中',
+    '已結單／對帳中',
+    '採購下單中',
+    '集貨運回中',
+    '已抵台／理貨中',
+    '可取貨／已寄出'
+];
+
+contentBox.innerHTML = `
+    <h4 style="color: #3b82f6; margin-top: 0; margin-bottom: 12px;">✏️ 編輯團務資料：${target['團務名稱']}</h4>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+        <div>
+            <label style="font-size: 11px; color: #aaa;">團務名稱</label>
+            <input type="text" id="edit_name_${groupId}" value="${target['團務名稱'] || ''}" data-old-name="${target['團務名稱'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
         </div>
-        <div style="margin-bottom: 10px;">
-            <label style="font-size: 11px; color: #aaa;">圖片網址</label>
-            <input type="text" id="edit_img_${groupId}" value="${target['圖片'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
+        <div>
+            <label style="font-size: 11px; color: #aaa;">截單時間</label>
+            <input type="text" id="edit_deadline_${groupId}" value="${target['截單時間'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
         </div>
-        <div style="margin-bottom: 10px;">
-            <label style="font-size: 11px; color: #aaa;">付款方式</label>
-            <input type="text" id="edit_payment_${groupId}" value="${target['付款方式'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
+    </div>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+        <div>
+            <label style="font-size: 11px; color: #38bdf8;">進度階段（前台可見）</label>
+            <select id="edit_progress_stage_${groupId}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
+                <option value="">自動（依結單狀態）</option>
+                ${stages.map(s => `<option value="${s}" ${currentStage === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
         </div>
-        <div style="margin-bottom: 15px;">
-            <label style="font-size: 11px; color: #aaa;">團務備註</label>
-            <textarea id="edit_remark_${groupId}" rows="2" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">${target['團務備註'] || ''}</textarea>
+        <div>
+            <label style="font-size: 11px; color: #fbbf24;">進度備註（例如：預計 1/15 抵台、官延）</label>
+            <input type="text" id="edit_progress_note_${groupId}" value="${currentNote.replace(/"/g, '&quot;')}" placeholder="例如：預計 1/15 抵台、官延" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
         </div>
-        <div style="display: flex; gap: 10px;">
-            <button onclick="saveInlineGroup('${groupId}')" style="background: #10b981; color: white; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; cursor: pointer;">💾 儲存修改</button>
-            <button onclick="document.getElementById('inline-edit-container-${groupId}').style.display='none'" style="background: #555; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">取消</button>
-        </div>
-    `;
+    </div>
+    <div style="margin-bottom: 10px;">
+        <label style="font-size: 11px; color: #aaa;">圖片網址</label>
+        <input type="text" id="edit_img_${groupId}" value="${target['圖片'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
+    </div>
+    <div style="margin-bottom: 10px;">
+        <label style="font-size: 11px; color: #aaa;">付款方式</label>
+        <input type="text" id="edit_payment_${groupId}" value="${target['付款方式'] || ''}" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">
+    </div>
+    <div style="margin-bottom: 15px;">
+        <label style="font-size: 11px; color: #aaa;">團務備註</label>
+        <textarea id="edit_remark_${groupId}" rows="2" style="width:100%; padding:8px; background:#222; color:#fff; border:1px solid #444; border-radius:4px; box-sizing:border-box;">${target['團務備註'] || ''}</textarea>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <button onclick="saveInlineGroup('${groupId}')" style="background: #10b981; color: white; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; cursor: pointer;">💾 儲存修改</button>
+        <button onclick="document.getElementById('inline-edit-container-${groupId}').style.display='none'" style="background: #555; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">取消</button>
+    </div>
+`;
 }
 window.toggleInlineEdit = toggleInlineEdit;
 
-// 💾 儲存行內編輯的團務（智慧連動更新：若有訂單會自動同步更新商品與舊訂單的團名，確保對帳不中斷）
+// 💾 儲存行內編輯的團務（含進度狀態/備註 + 智慧連動更新團名）
 async function saveInlineGroup(groupId) {
   let oldName = document.getElementById(`edit_name_${groupId}`).getAttribute('data-old-name') || '';
   let newName = document.getElementById(`edit_name_${groupId}`).value.trim();
@@ -1057,6 +1082,12 @@ async function saveInlineGroup(groupId) {
   let newImg = document.getElementById(`edit_img_${groupId}`).value.trim();
   let newPayment = document.getElementById(`edit_payment_${groupId}`).value.trim();
   let newRemark = document.getElementById(`edit_remark_${groupId}`).value.trim();
+
+  // 🆕 讀取進度欄位（若未放進表單則安全 fallback）
+  const stageEl = document.getElementById(`edit_progress_stage_${groupId}`);
+  const noteEl = document.getElementById(`edit_progress_note_${groupId}`);
+  const newStage = stageEl ? stageEl.value.trim() : '';
+  const newNote = noteEl ? noteEl.value.trim() : '';
 
   if (!newName) {
     alert("團務名稱不能為空！");
@@ -1066,7 +1097,6 @@ async function saveInlineGroup(groupId) {
   try {
     // 1. 如果團名有被更改，檢查是否有舊訂單或商品需要同步
     if (oldName && oldName !== newName) {
-      // 檢查該舊團名是否有訂單
       const { data: existingOrders, error: orderCheckErr } = await db
         .from('orders')
         .select('id, 團務名稱')
@@ -1075,7 +1105,7 @@ async function saveInlineGroup(groupId) {
       if (!orderCheckErr && existingOrders && existingOrders.length > 0) {
         let confirmChange = confirm(`⚠️ 注意：「${oldName}」目前已有 ${existingOrders.length} 筆買家訂單紀錄！\n\n點擊「確定」後，系統會自動把相關的「商品表」與「所有歷史訂單」的團務名稱同步改成「${newName}」，確保訂單與總表不會跑掉。要繼續嗎？`);
         if (!confirmChange) {
-          return; // 使用者按取消，中止修改
+          return;
         }
 
         // 🟢 A. 連動更新所有歷史訂單的團務名稱
@@ -1096,20 +1126,24 @@ async function saveInlineGroup(groupId) {
       }
     }
 
-    // 2. 更新 groups 資料表的團務資料
+    // 2. 更新 groups 資料表的團務資料與進度欄位
+    const updatePayload = {
+      "團務名稱": newName,
+      "截單時間": newDeadline,
+      "圖片": newImg,
+      "付款方式": newPayment,
+      "團務備註": newRemark
+    };
+    if (stageEl) updatePayload.progress_stage = newStage || null;
+    if (noteEl) updatePayload.progress_note = newNote || null;
+
     const { error: groupError } = await db.from('groups')
-      .update({
-        "團務名稱": newName,
-        "截單時間": newDeadline,
-        "圖片": newImg,
-        "付款方式": newPayment,
-        "團務備註": newRemark
-      })
+      .update(updatePayload)
       .eq('id', Number(groupId));
 
     if (groupError) throw groupError;
 
-    // 更新前端快取資料
+    // 3. 更新前端快取資料
     let target = cachedGroupsList.find(g => String(g.id) === String(groupId));
     if (target) {
       target['團務名稱'] = newName;
@@ -1117,7 +1151,9 @@ async function saveInlineGroup(groupId) {
       target['圖片'] = newImg;
       target['付款方式'] = newPayment;
       target['團務備註'] = newRemark;
-      // 同時更新 data-old-name 避免連續修改出錯
+      if (stageEl) target.progress_stage = newStage || null;
+      if (noteEl) target.progress_note = newNote || null;
+
       const nameInput = document.getElementById(`edit_name_${groupId}`);
       if (nameInput) nameInput.setAttribute('data-old-name', newName);
     }
@@ -1125,10 +1161,8 @@ async function saveInlineGroup(groupId) {
     alert("💾 團務修改成功！相關商品與歷史訂單已同步更新！");
     document.getElementById(`inline-edit-container-${groupId}`).style.display = 'none';
     renderGroupManageTable();
-    
-    // 如果統計區塊存在，順便重新計算
-    if (typeof loadOrderStats === 'function') loadOrderStats();
 
+    if (typeof loadOrderStats === 'function') loadOrderStats();
   } catch (err) {
     console.error("修改失敗：", err);
     alert("修改失敗：" + err.message);
