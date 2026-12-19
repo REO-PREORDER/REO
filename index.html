@@ -143,9 +143,10 @@
       <option value="">全部階段</option>
       <option value="開團中">開團中</option>
       <option value="已結單">已結單</option>
-      <option value="集貨運回中">集貨運回中</option>
-      <option value="已抵台／理貨中">已抵台／理貨中</option>
-      <option value="已寄出">已寄出</option>
+      <option value="官方/廠商尚未出貨">官方/廠商尚未出貨</option>
+      <option value="運回中">運回中</option>
+      <option value="理貨中">理貨中</option>
+      <option value="已寄出(若未收到下單通知代表還有其他商品即將到貨)">已寄出(若未收到下單通知代表還有其他商品即將到貨)</option>
     </select>
   </div>
   <div id="frontProgressList" style="border: 1px solid #27272a; border-radius: 8px; background: #18181b;"></div>
@@ -2955,17 +2956,15 @@ function switchView(viewName) {
     }
   }
 
-  // 切到團務進度時才載入
+  // 切到團務進度時，每次都重抓後台最新進度
   if (viewName === 'progress') {
     const listEl = document.getElementById('frontProgressList');
-    if (!window.frontGroupsProgress?.length && typeof fetchFrontGroupsProgress === 'function') {
-      if (listEl) listEl.innerHTML = '<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>';
-      fetchFrontGroupsProgress().then(rows => {
-        window.frontGroupsProgress = rows;
-        if (typeof renderFrontProgress === 'function') renderFrontProgress();
-      });
-    } else if (typeof renderFrontProgress === 'function') {
-      renderFrontProgress();
+    if (typeof window.loadAndRenderFrontProgress === 'function') {
+      window.loadAndRenderFrontProgress();
+    } else if (typeof loadAndRenderFrontProgress === 'function') {
+      loadAndRenderFrontProgress();
+    } else if (listEl) {
+      listEl.innerHTML = '<div style="padding:14px;color:#f87171;font-size:13px;">找不到 loadAndRenderFrontProgress()</div>';
     }
   }
 }
@@ -3015,7 +3014,33 @@ async function loadAndRenderFrontProgress() {
     listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">載入例外：${escapeProgressText(err?.message || err)}</div>`;
   }
 }
+function escapeProgressText(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
+function getFrontProgressDisplay(group) {
+  const rawStage = String(group?.progress_stage || '').trim();
+  const note = String(group?.progress_note || '').trim();
+
+  if (rawStage && rawStage !== '自動（依結單狀態）') {
+    return { stage: rawStage, note };
+  }
+
+  return {
+    stage: group?.isExpired ? '已結單' : '開團中',
+    note,
+  };
+}
+
+window.loadAndRenderFrontProgress = loadAndRenderFrontProgress;
+window.renderFrontProgress = renderFrontProgress;
+window.clearFrontProgressFilter = clearFrontProgressFilter;
+  
 function renderFrontProgress() {
   const listEl = document.getElementById('frontProgressList');
   if (!listEl) return;
