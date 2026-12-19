@@ -3382,7 +3382,7 @@ function renderFrontProgress() {
     });
 
   if (rows.length === 0) {
-    listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">${allGroups.length === 0 ? '目前沒有團務資料' : '查無符合的團務進度'}</div>`;
+    listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">${allGroups.length === 0 ? '目前沒有團務資料' : '查無符合的團務進度(若為10/1前之開團 請於原開團進度單查詢'}</div>`;
     return;
   }
 
