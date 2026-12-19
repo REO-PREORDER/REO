@@ -570,7 +570,7 @@ async function loadOrderStats() {
 
     const normalizeGroupName = (name) =>
       String(name || '')
-        .replace(/\s*[\(（]\s*餘量(?:認領\vert{}登記)\s*[\)）]\s*/g, '')
+        .replace(/\s*[\(（]\s*餘量(?:認領|登記)\s*[\)）]\s*/g, '')
         .replace(/\s*餘量(?:認領|登記)\s*$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -612,11 +612,18 @@ async function loadOrderStats() {
       return Number.isFinite(num) ? num : 0;
     };
 
-    // 1. 篩選出「已結單且截單時間落在當月」的團務名稱集合與 ID 對照
+    // 1. 先建「所有團務」的 id -> 正規化團名對照（避免餘量單 group_id 指向主團卻沒進 target）
+    const allGroupIdToKey = new Map();
     const targetGroupKeys = new Set();
-    const groupIdToKey = new Map();
 
     groups.forEach(g => {
+      const normName = normalizeGroupName(g['團務名稱']);
+      if (!normName) return;
+
+      if (g.id !== undefined && g.id !== null) {
+        allGroupIdToKey.set(String(g.id), normName);
+      }
+
       const isClosed = g['isExpired'] === true || g['isExpired'] === 'true' || g['已結單'] === true;
       if (!isClosed) return;
 
@@ -624,40 +631,32 @@ async function loadOrderStats() {
       if (!deadlineDate) return;
 
       if (deadlineDate.getFullYear() === currentYear && deadlineDate.getMonth() === currentMonth) {
-        const normName = normalizeGroupName(g['團務名稱']);
-        if (normName) {
-          targetGroupKeys.add(normName);
-          if (g.id !== undefined && g.id !== null) {
-            groupIdToKey.set(String(g.id), normName);
-          }
-        }
+        targetGroupKeys.add(normName);
       }
     });
 
     let currentMonthRevenue = 0;
-    cachedRevenueBreakdown = {}; // 重置明細快取
+    cachedRevenueBreakdown = {};
 
-    // 2. 只納入「已成立」與「已變更」訂單進行加總與歸戶
     const allowedStatuses = new Set(['已成立', '已變更']);
 
+    // 2. 只收「已成立」與「已變更」，並用 id -> 正規化團名統一歸戶
     orders.forEach(order => {
       const rawStatus = String(order['處理狀態'] || order['status'] || '').trim();
       if (!allowedStatuses.has(rawStatus)) return;
 
-      const orderGroupId = order.group_id ?? order['團務ID'] ?? order['團務id'];
-      const mappedById = orderGroupId != null ? groupIdToKey.get(String(orderGroupId)) : '';
-      const cleanOrderGroup = normalizeGroupName(order['團務名稱']);
-      const keyGroup = mappedById || (targetGroupKeys.has(cleanOrderGroup) ? cleanOrderGroup : '');
+      const rawGroupId = order.group_id ?? order['團務ID'] ?? order['團務id'];
+      const mappedKey = rawGroupId != null ? allGroupIdToKey.get(String(rawGroupId)) : '';
+      const cleanNameKey = normalizeGroupName(order['團務名稱']);
+      const keyGroup = mappedKey || cleanNameKey;
 
       if (!keyGroup || !targetGroupKeys.has(keyGroup)) return;
 
-      const qty = parseMoney(order['數量'] ?? order['qty'] ?? 1) || 1;
-      const price = parseMoney(order['單價'] ?? order['price'] ?? 0);
       const rawTotal = order['總金額'];
       const subtotal =
         rawTotal !== undefined && rawTotal !== null && String(rawTotal).trim() !== ''
           ? parseMoney(rawTotal)
-          : qty * price;
+          : parseMoney(order['單價'] ?? order['price'] ?? 0) * (parseMoney(order['數量'] ?? order['qty'] ?? 1) || 1);
 
       currentMonthRevenue += subtotal;
 
@@ -668,13 +667,11 @@ async function loadOrderStats() {
       cachedRevenueBreakdown[keyGroup].總金額 += subtotal;
     });
 
-    // 3. 渲染總金額到畫面上
     const revenueEl = document.getElementById('currentMonthRevenueDisplay');
     if (revenueEl) {
       revenueEl.innerText = `NT$ ${currentMonthRevenue.toLocaleString()}`;
     }
 
-    // 4. 產生明細清單 HTML
     renderRevenueDetailsHTML();
 
   } catch (err) {
