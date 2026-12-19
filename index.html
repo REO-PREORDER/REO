@@ -2971,10 +2971,10 @@ function switchView(viewName) {
 }
 window.switchView = switchView;
 
-  async function loadAndRenderFrontProgress() {
+async function loadAndRenderFrontProgress() {
   const listEl = document.getElementById('frontProgressList');
   if (!listEl) return;
-  listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入中...</div>`;
+  listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">載入全部團務中...</div>`;
 
   const client =
     window.db ||
@@ -2988,6 +2988,7 @@ window.switchView = switchView;
     return;
   }
 
+  // 先抓全部團務（不加任何 filter，直接全列）
   const { data, error } = await client
     .from('groups')
     .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
@@ -2999,13 +3000,56 @@ window.switchView = switchView;
     return;
   }
 
-  window.frontGroupsProgress = data || [];
+  window.frontGroupsProgress = Array.isArray(data) ? data : [];
   renderFrontProgress();
 }
 
-// 在 switchView(viewName) 裡補上這段：
-if (viewName === 'progress') {
-  loadAndRenderFrontProgress();
+function renderFrontProgress() {
+  const listEl = document.getElementById('frontProgressList');
+  if (!listEl) return;
+
+  const kw = (document.getElementById('frontProgressKeyword')?.value || '').trim().toLowerCase();
+  const stageFilter = (document.getElementById('frontProgressStage')?.value || '').trim();
+  const allGroups = window.frontGroupsProgress || [];
+
+  const rows = allGroups
+    .map(g => ({ g, ...getFrontProgressDisplay(g) }))
+    .filter(({ g, stage }) => {
+      const name = String(g['團務名稱'] || '').toLowerCase();
+      return (!kw || name.includes(kw)) && (!stageFilter || stage === stageFilter);
+    });
+
+  if (rows.length === 0) {
+    listEl.innerHTML = `<div style="padding:14px;color:#a1a1aa;font-size:13px;">${allGroups.length === 0 ? '目前沒有團務資料' : '查無符合的團務進度'}</div>`;
+    return;
+  }
+
+  const header = `<div style="padding:8px 12px;font-size:12px;color:#a1a1aa;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;">
+    <span>共 ${rows.length} 筆團務${kw || stageFilter ? '（已篩選）' : ''}</span>
+    ${(kw || stageFilter) ? `<button type="button" onclick="clearFrontProgressFilter()" style="background:none;border:none;color:#60a5fa;cursor:pointer;padding:0;font-size:12px;">清除篩選</button>` : ''}
+  </div>`;
+
+  listEl.innerHTML = header + rows.map(({ g, stage, note }) => {
+    const deadline = g['截單時間'] ? String(g['截單時間']).slice(0, 16).replace('T', ' ') : '';
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #27272a;flex-wrap:wrap;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;font-weight:600;color:#f4f4f5;">${escapeProgressText(g['團務名稱'])}</div>
+          ${note ? `<div style="font-size:12px;color:#fbbf24;margin-top:2px;">${escapeProgressText(note)}</div>` : ''}
+          ${deadline ? `<div style="font-size:11px;color:#71717a;margin-top:2px;">截單：${escapeProgressText(deadline)}</div>` : ''}
+        </div>
+        <span style="padding:3px 9px;border-radius:999px;background:#27272a;color:#38bdf8;font-size:12px;white-space:nowrap;">${escapeProgressText(stage)}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function clearFrontProgressFilter() {
+  const kwEl = document.getElementById('frontProgressKeyword');
+  const stageEl = document.getElementById('frontProgressStage');
+  if (kwEl) kwEl.value = '';
+  if (stageEl) stageEl.value = '';
+  renderFrontProgress();
 }
   
   // 🚀 強制解除卡在「載入團務列表中...」的死結
