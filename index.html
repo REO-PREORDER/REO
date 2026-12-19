@@ -1942,6 +1942,7 @@ function updateCartSummary() {
  } // <--- 這裡結束 submitOrder 函式 // <--- 這裡結束 submitOrder 函式
 // 全域變數：暫存目前查詢到的客戶訂單
 let currentCustomerOrders = [];
+  
 async function getGroupProgressMap() {
   const client =
     window.db ||
@@ -1981,13 +1982,38 @@ async function queryOrder() {
   searchResult.innerHTML = "查詢中...";
 
   try {
-    const { data: orders, error } = await db
-      .from('orders')
-      .select('*')
-      .or(`手機號碼.eq.${searchKey},Email.eq.${searchKey}`)
-      .order('created_at', { ascending: false });
+    const client =
+      window.db ||
+      (typeof db !== 'undefined' ? db : null) ||
+      window.supabaseClient ||
+      window.sb ||
+      null;
 
-    if (error) throw error;
+    if (!client) {
+      throw new Error("找不到資料庫連線（db 未定義）");
+    }
+
+    // 同時查訂單與團務進度（團務進度失敗不阻擋查單）
+    const [ordersRes, groupsRes] = await Promise.all([
+      client
+        .from('orders')
+        .select('*')
+        .or(`手機號碼.eq.${searchKey},Email.eq.${searchKey}`)
+        .order('created_at', { ascending: false }),
+      typeof getGroupProgressMap === 'function'
+        ? getGroupProgressMap().catch(() => null)
+        : client
+            .from('groups')
+            .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
+            .catch(() => null)
+    ]);
+
+    if (ordersRes?.error) throw ordersRes.error;
+    const orders = ordersRes?.data || [];
+
+    if (Array.isArray(groupsRes?.data) && groupsRes.data.length > 0) {
+      window.frontGroupsProgress = groupsRes.data;
+    }
 
     if (!orders || orders.length === 0) {
       searchResult.innerHTML = "<p style='color:#aaa; text-align:center;'>查無相關預購紀錄。</p>";
