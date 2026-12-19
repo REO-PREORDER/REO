@@ -2033,8 +2033,42 @@ async function queryOrder() {
       return;
     }
 
-    // 將查詢到的訂單存入全域變數，並進行渲染與產生月份選單
+    // 將查詢到的訂單存入全域變數
     currentCustomerOrders = orders;
+
+    // 補抓缺漏的團務進度（避免手機端先拿到空快取或漏掉餘量團名）
+    const existingList = Array.isArray(window.frontGroupsProgress) ? window.frontGroupsProgress : [];
+    const existingNames = new Set(
+      existingList.map(g => String(g?.["團務名稱"] || "").trim()).filter(Boolean)
+    );
+
+    const missingGroups = [...new Set(
+      orders
+        .map(o => String(o["團務名稱"] || "")
+          .replace(/\s*[\(（]餘量認領[\)）]\s*$/u, "")
+          .replace(/\s*餘量登記\s*$/u, "")
+          .trim())
+        .filter(name => name && !existingNames.has(name))
+    )];
+
+    if (missingGroups.length > 0) {
+      const { data: extraGroups } = await client
+        .from('groups')
+        .select('id, 團務名稱, 圖片, 截單時間, isExpired, progress_stage, progress_note')
+        .in('團務名稱', missingGroups);
+
+      if (Array.isArray(extraGroups) && extraGroups.length > 0) {
+        const mergedMap = new Map(
+          existingList.map(g => [String(g?.["團務名稱"] || "").trim(), g])
+        );
+        extraGroups.forEach(g => {
+          const key = String(g?.["團務名稱"] || "").trim();
+          if (key) mergedMap.set(key, { ...mergedMap.get(key), ...g });
+        });
+        window.frontGroupsProgress = [...mergedMap.values()];
+      }
+    }
+
     renderCustomerOrders();
 
   } catch (err) {
