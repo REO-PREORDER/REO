@@ -2917,6 +2917,9 @@ window.loadFrontendSplitBoardData = loadFrontendSplitBoardData;
     }
   }
 function switchView(viewName) {
+  const validViews = ['preorder', 'query', 'surplus', 'progress'];
+  const safeView = validViews.includes(viewName) ? viewName : 'preorder';
+
   const btns = {
     preorder: 'btnPreorder',
     query: 'btnQuery',
@@ -2924,7 +2927,7 @@ function switchView(viewName) {
     progress: 'btnProgress',
   };
   Object.entries(btns).forEach(([k, id]) => {
-    document.getElementById(id)?.classList.toggle('active', k === viewName);
+    document.getElementById(id)?.classList.toggle('active', k === safeView);
   });
 
   // 先把所有區塊都關掉（含團務進度）
@@ -2940,11 +2943,17 @@ function switchView(viewName) {
     surplus: 'surplusSection',
     progress: 'progressView',
   };
-  const targetEl = document.getElementById(targetMap[viewName]);
+  const targetEl = document.getElementById(targetMap[safeView]);
   if (targetEl) targetEl.style.display = 'block';
 
+  // 同步網址 Hash（支援 4 個獨立連結，且不汙染上一頁歷史）
+  const nextHash = `#${safeView}`;
+  if (window.location.hash !== nextHash) {
+    history.replaceState(null, '', nextHash);
+  }
+
   // 切到餘量認領時，強制重抓一次餘量團務
-  if (viewName === 'surplus') {
+  if (safeView === 'surplus') {
     const listEl = document.getElementById('surplusGroupList');
     if (listEl) listEl.innerHTML = '載入餘量團務中...';
     if (typeof window.loadSurplusGroups === 'function') {
@@ -2957,7 +2966,7 @@ function switchView(viewName) {
   }
 
   // 切到團務進度時，每次都重抓後台最新進度
-  if (viewName === 'progress') {
+  if (safeView === 'progress') {
     const listEl = document.getElementById('frontProgressList');
     if (typeof window.loadAndRenderFrontProgress === 'function') {
       window.loadAndRenderFrontProgress();
@@ -2969,6 +2978,23 @@ function switchView(viewName) {
   }
 }
 window.switchView = switchView;
+
+  function applyViewFromHash() {
+  const raw = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+  const validViews = ['preorder', 'query', 'surplus', 'progress'];
+  if (validViews.includes(raw)) {
+    window.switchView(raw);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.location.hash) {
+    applyViewFromHash();
+  }
+});
+
+window.addEventListener('hashchange', applyViewFromHash);
+  
   function parseProgressDeadline(val) {
   if (!val) return Number.MAX_SAFE_INTEGER;
   const normalized = String(val).trim().replace(/\//g, '-').replace(' ', 'T');
