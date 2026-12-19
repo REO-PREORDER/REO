@@ -2991,18 +2991,51 @@ window.switchView = switchView;
   return Number.MAX_SAFE_INTEGER;
 }
 
-function parsePreorderMonthRank(groupName) {
+function parsePreorderMonthRank(groupName, deadline) {
   const name = String(groupName || '');
-  // 優先抓「X月預購」或「X~Y月預購」的開頭月份
+
+  // 1. 抓預購月份（支援「1月預購」、「5~7月預購」、「12月預購」；「？月預購」排最後）
+  let month = null;
   const m = name.match(/(?:^|[-–~\s])(\d{1,2})\s*(?:~\s*\d{1,2}\s*)?月\s*預購/);
-  if (m) return Number(m[1]);
+  if (m) {
+    month = Number(m[1]);
+  } else {
+    const m2 = name.match(/(\d{1,2})\s*月/);
+    if (m2) month = Number(m2[1]);
+  }
+  if (!month || month < 1 || month > 12) return 999999;
 
-  // 備援：抓一般「X月」
-  const m2 = name.match(/(\d{1,2})\s*月/);
-  if (m2) return Number(m2[1]);
+  // 2. 從截單時間抓年份；用 (截單月 - 預購月) 判斷是否跨年
+  let baseYear = new Date().getFullYear();
+  let deadlineMonth = null;
+  if (deadline) {
+    const normalized = String(deadline).trim().replace(/\//g, '-').replace(' ', 'T');
+    const d = new Date(normalized);
+    if (!Number.isNaN(d.getTime())) {
+      baseYear = d.getFullYear();
+      deadlineMonth = d.getMonth() + 1;
+    } else {
+      const ym = String(deadline).match(/(\d{4})[/-](\d{1,2})/);
+      if (ym) {
+        baseYear = Number(ym[1]);
+        deadlineMonth = Number(ym[2]);
+      }
+    }
+  }
 
-  // 像「？月預購」或未標示月份排最後
-  return 999;
+  let preorderYear = baseYear;
+  if (deadlineMonth !== null) {
+    // 截單在 10~12 月、預購卻是 1~8 月 -> 通常是跨到隔年
+    if (deadlineMonth >= 10 && month <= 8) {
+      preorderYear = baseYear + 1;
+    }
+    // 截單在 1~2 月、預購卻是 11~12 月 -> 通常是前一年
+    else if (deadlineMonth <= 2 && month >= 11) {
+      preorderYear = baseYear - 1;
+    }
+  }
+
+  return preorderYear * 100 + month;
 }
 
 function isPreorderMonthStage(stage) {
@@ -3035,9 +3068,11 @@ function renderFrontProgress() {
         return String(a.g['團務名稱'] || '').localeCompare(String(b.g['團務名稱'] || ''), 'zh-Hant');
       }
 
-      // 2. 篩選「已結單」或「官方/廠商未出貨」：依預購月份排序
+      // 2. 篩選「已結單」或「官方/廠商未出貨」：依預購月份排序（帶入截單時間算跨年）
       if (isPreorderMonthStage(stageFilter)) {
-        const mDiff = parsePreorderMonthRank(a.g['團務名稱']) - parsePreorderMonthRank(b.g['團務名稱']);
+        const mDiff =
+          parsePreorderMonthRank(a.g['團務名稱'], a.g['截單時間']) -
+          parsePreorderMonthRank(b.g['團務名稱'], b.g['截單時間']);
         if (mDiff !== 0) return mDiff;
         const dDiff = parseProgressDeadline(a.g['截單時間']) - parseProgressDeadline(b.g['截單時間']);
         if (dDiff !== 0) return dDiff;
@@ -3053,7 +3088,9 @@ function renderFrontProgress() {
         const diff = parseProgressDeadline(a.g['截單時間']) - parseProgressDeadline(b.g['截單時間']);
         if (diff !== 0) return diff;
       } else {
-        const mDiff = parsePreorderMonthRank(a.g['團務名稱']) - parsePreorderMonthRank(b.g['團務名稱']);
+        const mDiff =
+          parsePreorderMonthRank(a.g['團務名稱'], a.g['截單時間']) -
+          parsePreorderMonthRank(b.g['團務名稱'], b.g['截單時間']);
         if (mDiff !== 0) return mDiff;
       }
       return String(a.g['團務名稱'] || '').localeCompare(String(b.g['團務名稱'] || ''), 'zh-Hant');
@@ -3111,7 +3148,6 @@ function renderFrontProgress() {
     `;
   }).join('');
 }
-
 async function loadAndRenderFrontProgress() {
   const listEl = document.getElementById('frontProgressList');
   if (!listEl) return;
