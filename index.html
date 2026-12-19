@@ -2083,16 +2083,43 @@ function renderCustomerOrders() {
     return;
   }
 
-// 1. 建團務進度對照表（若外層已有 await getGroupProgressMap()，可直接沿用）
+// 1. 建團務進度與封面圖對照表（支援 id、去餘量後綴、去空白/大小寫差異）
+  const normalizeGroupKey = (s) =>
+    String(s || '')
+      .replace(/\s*\(餘量認領\)\s*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
   const progressGroups = Array.isArray(window.frontGroupsProgress) ? window.frontGroupsProgress : [];
   const progressById = new Map();
   const progressByName = new Map();
+  const groupImgById = new Map();
+  const groupImgByName = new Map();
+
   progressGroups.forEach(g => {
-    const info = typeof getFrontProgressDisplay === 'function'
-      ? getFrontProgressDisplay(g)
-      : { stage: g.progress_stage || '進度更新中', note: g.progress_note || '' };
-    if (g.id !== undefined && g.id !== null) progressById.set(String(g.id), info);
-    if (g['團務名稱']) progressByName.set(String(g['團務名稱']).trim(), info);
+    const info =
+      typeof getFrontProgressDisplay === 'function'
+        ? getFrontProgressDisplay(g)
+        : { stage: g.progress_stage || '進度更新中', note: g.progress_note || '' };
+
+    if (g.id !== undefined && g.id !== null) {
+      progressById.set(String(g.id), info);
+    }
+    const nameKey = normalizeGroupKey(g['團務名稱']);
+    if (nameKey) progressByName.set(nameKey, info);
+
+    const rawGroupImg = String(g?.['圖片'] || '').trim();
+    if (rawGroupImg) {
+      const firstGroupImg = rawGroupImg.split(/[\r\n,|，\s]+/).map(u => u.trim()).filter(Boolean)[0] || '';
+      const formattedGroupImg = firstGroupImg && typeof formatImageUrl === 'function'
+        ? formatImageUrl(firstGroupImg)
+        : firstGroupImg;
+      if (formattedGroupImg) {
+        if (g.id !== undefined && g.id !== null) groupImgById.set(String(g.id), formattedGroupImg);
+        if (nameKey) groupImgByName.set(nameKey, formattedGroupImg);
+      }
+    }
   });
 
   const escapeHtml = (v) =>
@@ -2103,22 +2130,7 @@ function renderCustomerOrders() {
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;');
-const extractFirstGroupImg = (g) => {
-  const raw = String(g?.['圖片'] || '').trim();
-  if (!raw) return '';
-  const first = raw.split(/[\r\n,|，\s]+/).map(u => u.trim()).filter(Boolean)[0] || '';
-  return first && typeof formatImageUrl === 'function' ? formatImageUrl(first) : first;
-};
 
-const groupImgById = new Map();
-const groupImgByName = new Map();
-(Array.isArray(window.frontGroupsProgress) ? window.frontGroupsProgress : []).forEach(g => {
-  const url = extractFirstGroupImg(g);
-  if (!url) return;
-  if (g.id !== undefined && g.id !== null) groupImgById.set(String(g.id), url);
-  const k = normalizeGroupKey(g['團務名稱']);
-  if (k) groupImgByName.set(k, url);
-});
   // 組裝訂單卡片清單
   let html = filterBarHtml;
   filtered.forEach(order => {
@@ -2137,17 +2149,20 @@ const groupImgByName = new Map();
       : `<span style="background: #2563eb; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px;">預購填單</span>`;
 
     let cleanTitle = groupName.replace(/\s*\(餘量認領\)/g, "").trim();
-const fallbackImgUrl =
-  (gId !== undefined && gId !== null && groupImgById.get(String(gId))) ||
-  groupImgByName.get(normalizeGroupKey(cleanTitle)) ||
-  groupImgByName.get(normalizeGroupKey(groupName)) ||
-  '';
-    // 2. 對照團務進度（優先用 group_id，找不到再用團務名稱）
+
+    // 先宣告 gId，再同時用於備援圖與團務進度對照
     const gId = order.group_id ?? order["團務ID"] ?? order["團務id"];
+
+    const fallbackImgUrl =
+      (gId !== undefined && gId !== null && groupImgById.get(String(gId))) ||
+      groupImgByName.get(normalizeGroupKey(cleanTitle)) ||
+      groupImgByName.get(normalizeGroupKey(groupName)) ||
+      '';
+
     const progressInfo =
       (gId !== undefined && gId !== null && progressById.get(String(gId))) ||
-      progressByName.get(cleanTitle) ||
-      progressByName.get(groupName.trim()) ||
+      progressByName.get(normalizeGroupKey(cleanTitle)) ||
+      progressByName.get(normalizeGroupKey(groupName)) ||
       { stage: "進度更新中", note: "" };
 
     const progressStageText = progressInfo.stage || "進度更新中";
@@ -2164,7 +2179,7 @@ const fallbackImgUrl =
 
     let itemsHtml = "";
     let items = order["訂單內容"] || [];
-const noImgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</div>`;
+    const noImgTag = `<div style="width:45px; height:45px; background:#27272a; border-radius:6px; margin-right:10px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</div>`;
     const safeFallbackUrl = typeof fallbackImgUrl === "string" ? fallbackImgUrl : "";
 
     const extractItemImgList = (it) => {
