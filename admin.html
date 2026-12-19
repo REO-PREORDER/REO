@@ -276,8 +276,8 @@
     <option value="已取消">已取消</option>
   </select>
 </div>
-    <!-- 📋 訂單列表表格容器 (取消高度限制，不需要滑動) -->
-<div id="allOrdersTableContainer" style="width: 100%; background: #1a1a1a; border-radius: 6px; border: 1px solid #333; margin-bottom: 20px;">    
+   <!-- 📋 訂單列表表格容器 (取消高度限制，不需要滑動) -->
+<div id="allOrdersTableContainer" style="width: 100%; background: #1a1a1a; border-radius: 6px; border: 1px solid #333; margin-bottom: 12px;">    
   <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #e5e7eb;">
     <thead>
       <tr style="background: #2d2d2d; text-align: left; border-bottom: 2px solid #444;">
@@ -298,6 +298,8 @@
     </tbody>
   </table>
 </div>
+    <!-- 📄 分頁控制列 -->
+    <div id="ordersPaginationBar" style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: #cbd5e1; font-size: 13px;"></div>
   </div>
 </div>
   <hr style="border: 0; border-top: 1px dashed #444; margin: 10px 0;">
@@ -3096,6 +3098,70 @@ function renderOrdersTable(orders) {
 }
 window.renderOrdersTable = renderOrdersTable;
 
+    const ORDERS_PAGE_SIZE = 50;
+let currentOrdersPage = 1;
+let currentFilteredOrders = [];
+const _rawRenderOrdersTable = typeof renderOrdersTable === 'function' ? renderOrdersTable : null;
+
+function renderOrdersTableWithPagination(ordersList, resetPage = false) {
+  currentFilteredOrders = Array.isArray(ordersList) ? ordersList : [];
+  if (resetPage) currentOrdersPage = 1;
+
+  const totalItems = currentFilteredOrders.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / ORDERS_PAGE_SIZE));
+  if (currentOrdersPage > totalPages) currentOrdersPage = totalPages;
+
+  const startIdx = (currentOrdersPage - 1) * ORDERS_PAGE_SIZE;
+  const pageItems = currentFilteredOrders.slice(startIdx, startIdx + ORDERS_PAGE_SIZE);
+
+  if (_rawRenderOrdersTable) _rawRenderOrdersTable(pageItems);
+  renderOrdersPaginationBar(totalItems, totalPages, startIdx, pageItems.length);
+}
+
+function renderOrdersPaginationBar(totalItems, totalPages, startIdx, currentCount) {
+  const bar = document.getElementById('ordersPaginationBar');
+  if (!bar) return;
+
+  if (totalItems === 0) {
+    bar.innerHTML = `<span style="color:#9ca3af;">共 0 筆訂單</span>`;
+    return;
+  }
+
+  const pages = new Set([1, totalPages, currentOrdersPage - 1, currentOrdersPage, currentOrdersPage + 1]);
+  const sortedPages = [...pages].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+
+  let pageButtons = '';
+  let prev = 0;
+  for (const p of sortedPages) {
+    if (prev && p - prev > 1) pageButtons += `<span style="padding:4px 6px; color:#6b7280;">…</span>`;
+    const active = p === currentOrdersPage;
+    pageButtons += `<button onclick="goToOrdersPage(${p})" style="padding:4px 10px; border-radius:4px; border:1px solid ${active ? '#2563eb' : '#4b5563'}; background:${active ? '#2563eb' : '#2d2d2d'}; color:#fff; cursor:pointer; font-size:12px; font-weight:${active ? 'bold' : 'normal'};">${p}</button>`;
+    prev = p;
+  }
+
+  bar.innerHTML = `
+    <div>顯示第 <strong>${startIdx + 1}</strong> - <strong>${startIdx + currentCount}</strong> 筆，共 <strong>${totalItems}</strong> 筆（第 ${currentOrdersPage} / ${totalPages} 頁）</div>
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+      <button onclick="goToOrdersPage(${currentOrdersPage - 1})" ${currentOrdersPage <= 1 ? 'disabled' : ''} style="padding:4px 10px; border-radius:4px; border:1px solid #4b5563; background:#2d2d2d; color:#fff; cursor:pointer; font-size:12px; opacity:${currentOrdersPage <= 1 ? '0.4' : '1'};">上一頁</button>
+      ${pageButtons}
+      <button onclick="goToOrdersPage(${currentOrdersPage + 1})" ${currentOrdersPage >= totalPages ? 'disabled' : ''} style="padding:4px 10px; border-radius:4px; border:1px solid #4b5563; background:#2d2d2d; color:#fff; cursor:pointer; font-size:12px; opacity:${currentOrdersPage >= totalPages ? '0.4' : '1'};">下一頁</button>
+    </div>
+  `;
+}
+
+function goToOrdersPage(page) {
+  const totalPages = Math.max(1, Math.ceil(currentFilteredOrders.length / ORDERS_PAGE_SIZE));
+  currentOrdersPage = Math.min(Math.max(1, page), totalPages);
+  renderOrdersTableWithPagination(currentFilteredOrders, false);
+  document.getElementById('allOrdersTableContainer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+window.goToOrdersPage = goToOrdersPage;
+
+window.renderOrdersTable = function(ordersList) {
+  const isNewLoad = ordersList === window.allOrdersData;
+  renderOrdersTableWithPagination(ordersList, isNewLoad);
+};
+
     // ✏️ 開啟管理員備註的行內編輯模式
 function openInlineRemarkEdit(orderId) {
   let displayBox = document.getElementById(`remark-display-${orderId}`);
@@ -3171,8 +3237,8 @@ function filterOrders() {
   let isSearchingId = cleanNumberKeyword !== '' && !isNaN(cleanNumberKeyword);
 
   let filtered = window.allOrdersData.filter(o => {
-    let orderIdStr = o.id ? String(o.id).trim() : ""; 
-    
+    let orderIdStr = o.id ? String(o.id).trim() : "";
+
     let matchKeyword = true;
 
     if (keyword) {
@@ -3199,6 +3265,9 @@ function filterOrders() {
     return matchKeyword && matchGroup && matchStatus;
   });
 
+  if (typeof currentOrdersPage !== 'undefined') {
+    currentOrdersPage = 1;
+  }
   renderOrdersTable(filtered);
 }
 window.filterOrders = filterOrders;
