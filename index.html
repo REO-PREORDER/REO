@@ -2004,7 +2004,7 @@ async function queryOrder() {
         ? getGroupProgressMap().catch(() => null)
         : client
             .from('groups')
-            .select('id, 團務名稱, 截單時間, isExpired, progress_stage, progress_note')
+            .select('id, 團務名稱, 圖片, 截單時間, isExpired, progress_stage, progress_note')
             .catch(() => null)
     ]);
 
@@ -2204,29 +2204,42 @@ function renderCustomerOrders() {
       return str.split(/[\r\n,，\s]+/).map(u => u.trim()).filter(Boolean);
     };
 
-    items.forEach(item => {
-      let urlList = extractItemImgList(item);
-      let category = item.category || item["分類"] || item["商品分類"] || "";
+items.forEach(item => {
+      const urlList = extractItemImgList(item);
+      const category = item.category || item["分類"] || item["商品分類"] || "";
 
       const toSrc = (u) => (typeof formatImageUrl === "function" ? formatImageUrl(u) : u);
-      const onErrAttr = safeFallbackUrl
-        ? `onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';this.src='${escapeHtml(safeFallbackUrl)}';}else{this.outerHTML='${noImgTag.replace(/'/g, "\\'")}';}"`
-        : `onerror="this.outerHTML='${noImgTag.replace(/'/g, "\\'")}';"`;
+      const fbSrc = safeFallbackUrl ? toSrc(safeFallbackUrl) : "";
+
+      const renderImgBox = (rawUrl, size) => {
+        const src = toSrc(rawUrl);
+        return `
+          <span style="position:relative; display:inline-flex; align-items:center; justify-content:center; width:${size}px; height:${size}px; margin-right:8px; flex-shrink:0;">
+            <img
+              src="${escapeHtml(src)}"
+              data-fb="${escapeHtml(fbSrc)}"
+              style="width:${size}px; height:${size}px; object-fit:contain; border-radius:6px; background:#121212;"
+              onerror="if (this.dataset.fb && this.dataset.fbTried !== '1') { this.dataset.fbTried = '1'; this.src = this.dataset.fb; } else { this.style.display = 'none'; this.nextElementSibling.style.display = 'flex'; }"
+            >
+            <span style="display:none; width:${size}px; height:${size}px; background:#27272a; border-radius:6px; align-items:center; justify-content:center; font-size:10px; color:#a1a1aa;">無圖</span>
+          </span>
+        `;
+      };
 
       let imgTag = "";
       if (urlList.length > 1) {
-        imgTag = `<div style="display: flex; gap: 4px; flex-wrap: wrap; margin-right: 10px;">` +
-          urlList.map(url => `<img src="${escapeHtml(toSrc(url))}" style="width:40px; height:40px; object-fit:contain; border-radius:4px;" ${onErrAttr}>`).join("") +
+        imgTag = `<div style="display:flex; gap:4px; flex-wrap:wrap; margin-right:6px;">` +
+          urlList.map(url => renderImgBox(url, 40)).join("") +
           `</div>`;
       } else if (urlList.length === 1) {
-        imgTag = `<img src="${escapeHtml(toSrc(urlList[0]))}" style="width:45px; height:45px; object-fit:contain; border-radius:6px; margin-right:10px;" ${onErrAttr}>`;
-      } else if (safeFallbackUrl) {
-        imgTag = `<img src="${escapeHtml(toSrc(safeFallbackUrl))}" style="width:45px; height:45px; object-fit:contain; border-radius:6px; margin-right:10px;" onerror="this.outerHTML='${noImgTag.replace(/'/g, "\\'")}';">`;
+        imgTag = renderImgBox(urlList[0], 45);
+      } else if (fbSrc) {
+        imgTag = renderImgBox(fbSrc, 45);
       } else {
         imgTag = noImgTag;
       }
 
-      let categoryBadge = category
+      const categoryBadge = category
         ? `<span style="background:#3f3f46; color:#e4e4e7; font-size:10px; padding:1px 5px; border-radius:3px; margin-right:6px;">${escapeHtml(category)}</span>`
         : "";
 
