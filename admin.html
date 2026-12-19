@@ -2944,30 +2944,44 @@ function switchOrderRecordTab(status) {
 }
 window.switchOrderRecordTab = switchOrderRecordTab;
 
-// 📦 載入所有訂單紀錄（已強化資料結構相容性）
+// 📦 載入所有訂單紀錄（分頁撈取突破 1000 筆上限 + 強化資料結構相容性）
 async function loadAllOrders() {
   const tbody = document.getElementById('allOrdersTbody');
   if (!tbody) return;
-  
+
   tbody.innerHTML = "<tr><td colspan='10' style='text-align:center; padding:15px; color:#888;'>載入訂單中...</td></tr>";
 
   try {
-    const res = await db.from('orders').select('*').order('created_at', { ascending: false });
-
-    if (res.error) throw res.error;
-
-    // 💡 智慧相容：不管資料是被包在 res.data 還是直接回傳陣列，都能正確抓到！
     let ordersData = [];
-    if (Array.isArray(res)) {
-      ordersData = res;
-    } else if (res && Array.isArray(res.data)) {
-      ordersData = res.data;
-    } else if (res && res.success && Array.isArray(res.data)) {
-      ordersData = res.data;
+    let from = 0;
+    const step = 1000;
+
+    while (true) {
+      const res = await db
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(from, from + step - 1);
+
+      if (res.error) throw res.error;
+
+      let chunk = [];
+      if (Array.isArray(res)) {
+        chunk = res;
+      } else if (res && Array.isArray(res.data)) {
+        chunk = res.data;
+      } else if (res && res.success && Array.isArray(res.data)) {
+        chunk = res.data;
+      }
+
+      if (!chunk || chunk.length === 0) break;
+      ordersData = ordersData.concat(chunk);
+      if (chunk.length < step) break;
+      from += step;
     }
 
     window.allOrdersData = ordersData;
-    console.log("成功解析的訂單資料陣列：", window.allOrdersData);
+    console.log("成功解析的訂單資料陣列（總筆數：" + ordersData.length + "）：", window.allOrdersData);
 
     // 呼叫渲染表格
     if (typeof renderOrdersTable === 'function') {
@@ -2975,11 +2989,10 @@ async function loadAllOrders() {
     } else {
       console.warn("renderOrdersTable 函式尚未定義！");
     }
-    
+
     if (typeof updateFilterGroupOptions === 'function') {
       updateFilterGroupOptions(window.allOrdersData);
     }
-
   } catch (err) {
     console.error("載入訂單失敗：", err);
     tbody.innerHTML = `<tr><td colspan='10' style='text-align:center; padding:15px; color:#f87171;'>載入失敗：${err.message}</td></tr>`;
