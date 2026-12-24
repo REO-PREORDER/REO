@@ -105,7 +105,7 @@
     }
     .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
 
-    /* 開圖備援 Modal */
+    /* Modal 共用 */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85);
       display: none; align-items: center; justify-content: center; padding: 16px; z-index: 9999;
@@ -123,6 +123,25 @@
     .modal-nav .btn { margin-top: 0; flex: 1; }
     .modal-counter { font-size: 13px; color: #93c5fd; font-weight: 700; white-space: nowrap; min-width: 64px; text-align: center; }
     .modal-tip { font-size: 12px; color: #a1a1aa; line-height: 1.45; }
+
+    /* 匯出進度框 */
+    .progress-backdrop { z-index: 10000; }
+    .progress-bar-track {
+      width: 100%; height: 12px; background: #27272a; border-radius: 999px; overflow: hidden;
+    }
+    .progress-bar-fill {
+      width: 0%; height: 100%; background: linear-gradient(90deg, #2563eb, #34d399);
+      transition: width 0.25s ease;
+    }
+    .progress-meta {
+      display: flex; justify-content: space-between; font-size: 13px; color: #e4e4e7; font-weight: 700;
+    }
+    .progress-log {
+      max-height: 180px; overflow-y: auto; background: #121216; border: 1px solid #27272a;
+      border-radius: 8px; padding: 10px; font-size: 12px; color: #d4d4d8; line-height: 1.6;
+    }
+    .progress-actions { display: flex; gap: 10px; }
+    .progress-actions .btn { margin-top: 0; flex: 1; }
   </style>
 </head>
 <body>
@@ -215,6 +234,28 @@
     </div>
   </div>
 
+  <!-- 匯出進度彈窗 -->
+  <div class="modal-backdrop progress-backdrop" id="progressModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-title" id="progressTitle">匯出進度</span>
+        <button class="btn sm gray" id="progressCloseBtn" onclick="closeProgressModal()" disabled>關閉</button>
+      </div>
+      <div class="progress-meta">
+        <span id="progressStepText">準備中...</span>
+        <span id="progressPercentText">0%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progressBarFill"></div>
+      </div>
+      <div class="modal-tip" id="progressCurrentLabel">等待開始</div>
+      <div class="progress-log" id="progressLog"></div>
+      <div class="progress-actions">
+        <button class="btn secondary" id="progressViewBtn" onclick="openBatchFromProgress()" style="display:none;">🖼️ 查看可長按圖片</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 手機內建瀏覽器／批次長按存圖 Modal -->
   <div class="modal-backdrop" id="previewModal" onclick="if(event.target===this) closePreviewModal()">
     <div class="modal-card">
@@ -244,6 +285,61 @@
     let activeModalBlobUrl = "";
     let batchResults = [];
     let batchIndex = 0;
+
+    function formatExportTimestamp(date = new Date()) {
+      return date.toLocaleTimeString('zh-TW', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    }
+
+    function openProgressModal({ title, current, total, label, allowClose = false, showViewBtn = false }) {
+      const modal = document.getElementById('progressModal');
+      const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+      document.getElementById('progressTitle').innerText = title || '匯出進度';
+      document.getElementById('progressStepText').innerText = `${current} / ${total} 張`;
+      document.getElementById('progressPercentText').innerText = `${pct}%`;
+      document.getElementById('progressBarFill').style.width = `${pct}%`;
+      document.getElementById('progressCurrentLabel').innerText = label || '';
+      document.getElementById('progressCloseBtn').disabled = !allowClose;
+      document.getElementById('progressViewBtn').style.display = showViewBtn ? 'block' : 'none';
+      modal.classList.add('show');
+    }
+
+    function updateProgressModal({ current, total, label, logLine, allowClose, showViewBtn }) {
+      const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+      document.getElementById('progressStepText').innerText = `${current} / ${total} 張`;
+      document.getElementById('progressPercentText').innerText = `${pct}%`;
+      document.getElementById('progressBarFill').style.width = `${pct}%`;
+      if (label !== undefined) document.getElementById('progressCurrentLabel').innerText = label;
+      if (logLine) {
+        const logEl = document.getElementById('progressLog');
+        const div = document.createElement('div');
+        div.textContent = logLine;
+        logEl.appendChild(div);
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+      if (allowClose !== undefined) document.getElementById('progressCloseBtn').disabled = !allowClose;
+      if (showViewBtn !== undefined) document.getElementById('progressViewBtn').style.display = showViewBtn ? 'block' : 'none';
+    }
+
+    function resetProgressLog() {
+      document.getElementById('progressLog').innerHTML = '';
+    }
+
+    function closeProgressModal() {
+      if (isExporting) return;
+      document.getElementById('progressModal').classList.remove('show');
+    }
+
+    function openBatchFromProgress() {
+      if (!batchResults.length) return;
+      document.getElementById('progressModal').classList.remove('show');
+      batchIndex = 0;
+      openPreviewModal(batchResults[0].url, batchResults[0].filename, true);
+    }
 
     function getExportScale() {
       const val = parseFloat(document.getElementById('exportScaleSelect')?.value || '1.5');
@@ -511,7 +607,6 @@
       }).join('');
     }
 
-    // 使用事件委派綁定「下載此張」，避免 inline onclick 字串斷裂
     document.getElementById('catCardsGrid').addEventListener('click', (event) => {
       const btn = event.target.closest('button[data-card-id]');
       if (!btn) return;
@@ -605,12 +700,38 @@
     }
 
     async function downloadCard(id, suffix) {
+      if (isExporting) return;
+      isExporting = true;
+
       const status = document.getElementById('fetchStatus');
+      const scale = getExportScale();
       const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
-      if (status) status.innerText = `正在以 ${getExportScale()}x 產生 ${filename}...`;
+
+      resetProgressLog();
+      openProgressModal({
+        title: '單張匯出進度',
+        current: 0,
+        total: 1,
+        label: `正在以 ${scale}x 產生 ${filename}...`,
+        allowClose: false,
+        showViewBtn: false
+      });
+      if (status) status.innerText = `正在以 ${scale}x 產生 ${filename}...`;
 
       try {
         const { url: exportUrl, blockedImgCount } = await renderCardToUrl(id);
+        const doneAt = formatExportTimestamp();
+
+        updateProgressModal({
+          current: 1,
+          total: 1,
+          label: `完成於 ${doneAt}${blockedImgCount ? `（${blockedImgCount} 張圖未讀取）` : ''}`,
+          logLine: `[${doneAt}] ✅ ${filename}`,
+          allowClose: true,
+          showViewBtn: false
+        });
+
+        document.getElementById('progressModal').classList.remove('show');
         openPreviewModal(exportUrl, filename, false);
 
         const isInApp = /Line|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
@@ -625,13 +746,24 @@
 
         if (status) {
           status.innerText = blockedImgCount > 0
-            ? `⚠️ 已產生 ${filename}，但有 ${blockedImgCount} 張圖片無法透過代理讀取`
-            : `✅ 已產生 ${filename}（可直接在預覽視窗長按存圖）`;
+            ? `⚠️ 已產生 ${filename}（完成於 ${doneAt}，但有 ${blockedImgCount} 張圖片無法透過代理讀取）`
+            : `✅ 已產生 ${filename}（完成於 ${doneAt}，可直接在預覽視窗長按存圖）`;
         }
       } catch (err) {
         console.error('downloadCard error:', err);
-        if (status) status.innerText = `❌ ${err && err.message ? err.message : '匯出失敗'}`;
+        const failAt = formatExportTimestamp();
+        updateProgressModal({
+          current: 0,
+          total: 1,
+          label: `匯出失敗（${failAt}）`,
+          logLine: `[${failAt}] ❌ ${err && err.message ? err.message : '匯出失敗'}`,
+          allowClose: true,
+          showViewBtn: false
+        });
+        if (status) status.innerText = `❌ ${err && err.message ? err.message : '匯出失敗'}（${failAt}）`;
         alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或瀏覽器阻擋'}`);
+      } finally {
+        isExporting = false;
       }
     }
 
@@ -644,6 +776,8 @@
 
       isExporting = true;
       const status = document.getElementById('fetchStatus');
+      const scale = getExportScale();
+      const total = currentGroups.length;
       const isMobile = /Line|FBAN|FBAV|Instagram|iPhone|iPad|Android/i.test(navigator.userAgent);
 
       batchResults.forEach((item) => {
@@ -653,17 +787,41 @@
       let failCount = 0;
       let totalBlocked = 0;
 
+      resetProgressLog();
+      openProgressModal({
+        title: '批次匯出進度',
+        current: 0,
+        total,
+        label: `準備以 ${scale}x 匯出 ${total} 張分類圖...`,
+        allowClose: false,
+        showViewBtn: false
+      });
+
       try {
-        for (let i = 0; i < currentGroups.length; i++) {
+        for (let i = 0; i < total; i++) {
           const grp = currentGroups[i];
           const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
           const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
-          if (status) status.innerText = `批次產生中（${i + 1}/${currentGroups.length}，${getExportScale()}x）：${grp.category}`;
+
+          updateProgressModal({
+            current: i,
+            total,
+            label: `正在產生第 ${i + 1} / ${total} 張（${scale}x）：${grp.category}`
+          });
+          if (status) status.innerText = `批次產生中（${i + 1}/${total}，${scale}x）：${grp.category}`;
 
           try {
             const { url, blockedImgCount } = await renderCardToUrl(`catCard_${i}`);
+            const itemAt = formatExportTimestamp();
             totalBlocked += blockedImgCount;
             batchResults.push({ filename, url });
+
+            updateProgressModal({
+              current: i + 1,
+              total,
+              label: `已完成 ${i + 1} / ${total} 張（${itemAt}）`,
+              logLine: `[${itemAt}] ${blockedImgCount ? '⚠️' : '✅'} ${filename}${blockedImgCount ? `（${blockedImgCount} 張圖未讀取）` : ''}`
+            });
 
             if (!isMobile) {
               const link = document.createElement('a');
@@ -675,20 +833,41 @@
             }
           } catch (err) {
             failCount++;
+            const failAt = formatExportTimestamp();
             console.error(`批次第 ${i + 1} 張失敗:`, err);
+            updateProgressModal({
+              current: i + 1,
+              total,
+              label: `第 ${i + 1} / ${total} 張失敗（${failAt}）`,
+              logLine: `[${failAt}] ❌ ${filename}`
+            });
           }
           await new Promise((r) => setTimeout(r, 250));
         }
 
+        const doneAt = formatExportTimestamp();
         if (batchResults.length > 0) {
           batchIndex = 0;
+          const warnText = totalBlocked > 0 ? `，共 ${totalBlocked} 張商品圖未能讀取` : '';
+          updateProgressModal({
+            current: total,
+            total,
+            label: `批次完成於 ${doneAt}（成功 ${batchResults.length}/${total} 張${failCount ? `，${failCount} 張失敗` : ''}${warnText}）`,
+            allowClose: true,
+            showViewBtn: true
+          });
           if (status) {
-            const warnText = totalBlocked > 0 ? `，共 ${totalBlocked} 張商品圖未能讀取` : '';
-            status.innerText = `✅ 完成 ${batchResults.length}/${currentGroups.length} 張${failCount ? `（${failCount} 張失敗）` : ''}${warnText}`;
+            status.innerText = `✅ 完成 ${batchResults.length}/${total} 張（完成於 ${doneAt}）${failCount ? `（${failCount} 張失敗）` : ''}${warnText}`;
           }
-          openPreviewModal(batchResults[0].url, batchResults[0].filename, true);
         } else {
-          if (status) status.innerText = '❌ 全部分類圖匯出失敗（多為 Drive CORS 限制）';
+          updateProgressModal({
+            current: total,
+            total,
+            label: `全數失敗（${doneAt}，多為 Drive CORS 限制）`,
+            allowClose: true,
+            showViewBtn: false
+          });
+          if (status) status.innerText = `❌ 全部分類圖匯出失敗（${doneAt}，多為 Drive CORS 限制）`;
           alert('全部分類圖都無法匯出，請改用支援 CORS 的圖床或代理。');
         }
       } finally {
