@@ -284,7 +284,7 @@
       body.innerHTML = items.map(it => `
         <div class="item-card">
           <div class="item-img-wrap">
-            ${it.img ? `<img crossorigin="anonymous" src="${it.img}" alt="${it.name}">` : `<span style="color:#9ca3af;font-size:20px;">無圖片</span>`}
+            ${it.img ? `<img src="${it.img}" alt="${it.name}">` : `<span style="color:#9ca3af;font-size:20px;">無圖片</span>`}
           </div>
           <div class="item-name">${it.name}</div>
           <div class="item-price">${it.price}</div>
