@@ -31,7 +31,7 @@
     .btn.purple { background: #7c3aed; }
     .btn.amber { background: #d97706; }
     .btn.sm { width: auto; margin-top: 0; padding: 6px 12px; font-size: 12px; }
-    .status { font-size: 12px; margin-top: 6px; color: #fbbf24; min-height: 18px; }
+    .status { font-size: 12px; margin-top: 6px; color: #fbbf24; min-height: 18px; word-break: break-word; }
     .hint { font-size: 11px; color: #a1a1aa; margin-top: 6px; line-height: 1.5; }
     .box { background: #202026; border: 1px solid #3f3f46; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 
@@ -43,6 +43,7 @@
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
     .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
 
+    /* 1080x1080 畫布（網站同款暗色配色） */
     .card {
       width: 1080px; height: 1080px;
       background: radial-gradient(circle at 50% 0%, #232636 0%, #121216 58%, #0e0e12 100%);
@@ -62,6 +63,7 @@
     .shop-name { font-size: 28px; color: #93c5fd; font-weight: 800; letter-spacing: 1.5px; line-height: 1.2; margin-bottom: 6px; }
     .group-title { font-size: 38px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+    /* 封面圖 */
     .cover-body { flex: 1; min-height: 520px; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
     .cover-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 16px; }
     .cover-footer { background: #18181e; border-top: 2px solid #2c2c37; color: #fff; padding: 26px 40px; text-align: center; }
@@ -71,6 +73,7 @@
     }
     .meta-line { font-size: 26px; font-weight: 700; color: #34d399; }
 
+    /* 分類價目圖 */
     .cat-banner {
       background: #191c26; border-bottom: 2px solid #2c3142;
       padding: 16px 38px; display: flex; align-items: center; justify-content: space-between;
@@ -99,6 +102,21 @@
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }
     .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
+
+    /* 開圖備援 Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 9999;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 520px; background: #18181b; border: 1px solid #3f3f46;
+      border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .modal-title { font-size: 14px; font-weight: 700; color: #f4f4f5; }
+    .modal-img { width: 100%; max-height: 65vh; object-fit: contain; border-radius: 8px; background: #121216; }
+    .modal-tip { font-size: 12px; color: #a1a1aa; line-height: 1.45; }
   </style>
 </head>
 <body>
@@ -184,6 +202,19 @@
     </div>
   </div>
 
+  <!-- 手機內建瀏覽器／下載受限時的開圖備援 -->
+  <div class="modal-backdrop" id="previewModal" onclick="if(event.target===this) closePreviewModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">圖片預覽</span>
+        <button class="btn sm" style="background:#3f3f46;" onclick="closePreviewModal()">關閉</button>
+      </div>
+      <img class="modal-img" id="modalImg" src="" alt="匯出預覽" />
+      <div class="modal-tip">若未自動下載，請長按圖片選擇「儲存影像」，或點下方在新分頁開啟。</div>
+      <a class="btn secondary" id="modalOpenLink" href="#" target="_blank" rel="noopener" style="text-align:center; text-decoration:none; margin-top:0;">在新分頁開啟圖片</a>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = 'https://kpvlemwmgehusbievyqj.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_793taIIHtCXRa3JtzkdcRg_Q18IjaWo';
@@ -191,6 +222,7 @@
 
     let uploadedCoverDataUrl = "";
     let currentGroups = [];
+    let isExporting = false;
 
     function toDirectImgUrl(url) {
       if (!url) return '';
@@ -212,6 +244,22 @@
 
     function sanitizeFilename(str) {
       return String(str || 'category').replace(/[\\/:*?"<>|]/g, '_').trim();
+    }
+
+    function openPreviewModal(url, filename) {
+      const modal = document.getElementById('previewModal');
+      const img = document.getElementById('modalImg');
+      const title = document.getElementById('modalTitle');
+      const link = document.getElementById('modalOpenLink');
+      title.innerText = filename;
+      img.src = url;
+      link.href = url;
+      link.download = filename;
+      modal.classList.add('show');
+    }
+
+    function closePreviewModal() {
+      document.getElementById('previewModal').classList.remove('show');
     }
 
     async function fetchFromBackend() {
@@ -416,9 +464,13 @@
       }
     }
 
-    async function downloadCard(id, suffix) {
+    async function downloadCard(id, suffix, options = {}) {
       const el = document.getElementById(id);
+      const status = document.getElementById('fetchStatus');
       if (!el) return;
+
+      const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
+      if (status) status.innerText = `正在產生 ${filename}...`;
 
       const clone = el.cloneNode(true);
       clone.style.transform = 'none';
@@ -428,6 +480,8 @@
       document.body.appendChild(clone);
 
       const tempUrls = [];
+      let keepModalUrl = false;
+
       try {
         const imgs = Array.from(clone.querySelectorAll('img'));
         await Promise.all(imgs.map(async (img) => {
@@ -453,46 +507,70 @@
           backgroundColor: '#121216'
         });
 
-        const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) {
+          throw new Error('畫布被圖片跨域（CORS）污染，無法匯出 PNG');
+        }
 
-        await new Promise((resolve, reject) => {
-          canvas.toBlob((blob) => {
-            if (!blob) {
-              reject(new Error('Google Drive 封鎖了圖片匯出（CORS），請改用有開 CORS 的圖床或本機選檔覆蓋。'));
-              return;
-            }
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => {
-              URL.revokeObjectURL(url);
-              resolve();
-            }, 1500);
-          }, 'image/png');
-        });
+        const url = URL.createObjectURL(blob);
+        tempUrls.push(url);
+
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        const isInApp = /Line|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
+        if (isInApp && !options.skipModal) {
+          keepModalUrl = true;
+          openPreviewModal(url, filename);
+        }
+
+        if (status) {
+          status.innerText = isInApp
+            ? `✅ 已產生 ${filename}（已開啟預覽備援，可長按存圖）`
+            : `✅ 已產生 ${filename}`;
+        }
+
+        if (!keepModalUrl) {
+          await new Promise(r => setTimeout(r, 1500));
+        }
       } catch (err) {
-        console.error(err);
-        alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或圖片無法讀取'}`);
+        console.error('downloadCard error:', err);
+        if (status) status.innerText = `❌ ${err && err.message ? err.message : '匯出失敗'}`;
+        if (!options.silentAlert) {
+          alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或瀏覽器阻擋'}`);
+        }
       } finally {
-        tempUrls.forEach(u => URL.revokeObjectURL(u));
+        if (!keepModalUrl) {
+          tempUrls.forEach(u => URL.revokeObjectURL(u));
+        }
         clone.remove();
       }
     }
 
     async function downloadAllCategories() {
+      if (isExporting) return;
       if (!currentGroups.length) {
         alert('目前沒有分類可下載');
         return;
       }
-      for (let i = 0; i < currentGroups.length; i++) {
-        const grp = currentGroups[i];
-        const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
-        await downloadCard(`catCard_${i}`, suffix);
-        await new Promise(r => setTimeout(r, 350));
+
+      isExporting = true;
+      const status = document.getElementById('fetchStatus');
+      try {
+        for (let i = 0; i < currentGroups.length; i++) {
+          const grp = currentGroups[i];
+          const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
+          if (status) status.innerText = `批次匯出中（${i + 1}/${currentGroups.length}）：${grp.category}`;
+          await downloadCard(`catCard_${i}`, suffix, { skipModal: true, silentAlert: true });
+          await new Promise(r => setTimeout(r, 400));
+        }
+        if (status) status.innerText = `✅ 已完成 ${currentGroups.length} 張分類圖匯出流程`;
+      } finally {
+        isExporting = false;
       }
     }
 
