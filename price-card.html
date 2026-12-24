@@ -116,34 +116,36 @@
     .cat-item-desc { color: #cbd5e1; line-height: 1.3; white-space: normal; word-break: break-word; }
     .img-fallback { color: #71717a; font-size: 18px; font-weight: 700; }
 
+/* 分類卡備註：跟隨卡片黑白主題 */
 .group-note-bar {
-  margin: 6px 36px 4px;
+  margin: 8px 36px 4px;
   padding: 6px 0 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 19px;
   font-weight: 500;
-  color: #cbd5e1;
+  color: #e2e8f0;
   line-height: 1.4;
   flex-shrink: 0;
   white-space: pre-line;
 }
 
 .card.light-mode .group-note-bar {
-  border-bottom-color: rgba(15, 23, 42, 0.14);
-  color: #334155;
+  border-bottom-color: rgba(15, 23, 42, 0.16);
+  color: #1e293b;
 }
 
+/* 封面備註：.cover-footer 本身是深色底，所以不管是不是 light-mode 都要維持亮字 */
 .cover-note {
-  margin-top: 8px;
-  font-size: 19px;
+  margin-top: 10px;
+  font-size: 20px;
   font-weight: 500;
-  line-height: 1.4;
-  color: #cbd5e1;
+  line-height: 1.45;
+  color: #e2e8f0;
   white-space: pre-line;
 }
 
 .card.light-mode .cover-note {
-  color: #334155;
+  color: #e2e8f0;
 }
 }
     /* 共用大圖海報＋膠囊角色牆 */
