@@ -699,14 +699,23 @@
       }
 
       const groupNote = document.getElementById('groupNoteInput')?.value.trim() || '';
+      const rawNote = groupNote.replace(/^團務備註[：:]\s*/, '');
+      const displayNote = groupNote ? `團務備註：${rawNote}` : '';
+
       const cNote = document.getElementById('cNote');
       if (cNote) {
-        cNote.innerText = groupNote;
+        cNote.innerHTML = groupNote
+          ? `<span class="note-label">團務備註：</span>${escapeHtml(rawNote)}`
+          : '';
         cNote.style.display = groupNote ? 'block' : 'none';
       }
+
       const noteHtml = groupNote
-        ? `<div class="group-note-bar">${escapeHtml(groupNote)}</div>`
+        ? `<div class="group-note-bar"><span class="note-label">團務備註：</span>${escapeHtml(rawNote)}</div>`
         : '';
+        const noteHtml = displayNote
+  ? `<div class="group-note-bar">${escapeHtml(displayNote)}</div>`
+  : '';
 
       currentGroups = parseAndGroupByCategory();
       document.getElementById('catsCountTitle').innerText = `分類價目圖（${currentGroups.length} 張）`;
