@@ -1,1 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REO代購 - 開團價目圖產生器（後台連動版）</title>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; }
+    body { margin: 0; padding: 20px; background: #121212; color: #f4f4f5; }
+    .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; max-width: 1400px; margin: 0 auto; }
+    .panel { flex: 1; min-width: 340px; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 18px; }
+    .preview-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    h3 { margin: 0 0 12px; color: #38bdf8; }
+    label { display: block; font-size: 12px; color: #a1a1aa; margin-top: 10px; }
+    input, textarea {
+      width: 100%; padding: 8px 10px; margin-top: 4px;
+      background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff; font-size: 13px;
+    }
+    textarea { min-height: 150px; font-family: monospace; }
+    .row { display: flex; gap: 8px; align-items: flex-end; }
+    .row input { flex: 1; }
+    .btn {
+      width: 100%; padding: 10px 14px; margin-top: 12px;
+      border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px;
+      background: #2563eb; color: #fff;
+    }
+    .btn.inline { width: auto; margin-top: 4px; padding: 8px 14px; white-space: nowrap; }
+    .btn.secondary { background: #059669; }
+    .btn.purple { background: #7c3aed; }
+    .status { font-size: 12px; margin-top: 6px; color: #fbbf24; min-height: 18px; }
+    .hint { font-size: 11px; color: #a1a1aa; margin-top: 6px; line-height: 1.5; }
+    .box { background: #202026; border: 1px solid #3f3f46; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 
+    /* 匯出畫布固定 1080x1080，預覽時等比縮小 */
+    .canvas-scaler { width: 540px; height: 540px; overflow: hidden; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+    .card {
+      width: 1080px; height: 1080px; background: #fffaf5; color: #1f2937;
+      transform: scale(0.5); transform-origin: top left;
+      display: flex; flex-direction: column; overflow: hidden; position: relative;
+    }
+    .card-header {
+      background: linear-gradient(135deg, #2b213a 0%, #4c2d5c 100%);
+      color: #fff; padding: 28px 40px; display: flex; align-items: center; gap: 24px;
+    }
+    .badge {
+      background: #f59e0b; color: #1f2937; font-weight: 900; font-size: 32px;
+      padding: 10px 22px; border-radius: 14px; letter-spacing: 2px; flex-shrink: 0;
+    }
+    .header-text { flex: 1; min-width: 0; }
+    .shop-name { font-size: 22px; color: #fde68a; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
+    .group-title { font-size: 40px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .cover-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 26px 36px; overflow: hidden; }
+    .cover-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 16px; }
+    .cover-footer { background: #2b213a; color: #fff; padding: 24px 40px; text-align: center; }
+    .price-pill {
+      display: inline-block; background: #fbbf24; color: #1f2937; font-size: 30px; font-weight: 900;
+      padding: 10px 30px; border-radius: 999px; margin-bottom: 12px;
+    }
+    .meta-line { font-size: 26px; font-weight: 700; color: #f3f4f6; }
+
+    .grid-body { flex: 1; padding: 28px 34px; display: grid; gap: 20px; align-content: center; }
+    .item-card {
+      background: #ffffff; border: 2px solid #e5e7eb; border-radius: 18px;
+      padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      text-align: center; overflow: hidden;
+    }
+    .item-img-wrap { width: 100%; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+    .item-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+    .item-name { font-size: 24px; font-weight: 800; color: #1f2937; line-height: 1.2; margin-bottom: 4px; }
+    .item-price { font-size: 30px; font-weight: 900; color: #dc2626; }
+    .grid-footer {
+      background: #f3f4f6; color: #4b5563; font-size: 22px; font-weight: 700;
+      padding: 14px 34px; display: flex; justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <h3>🎨 開團價目圖產生器（後台連動）</h3>
+
+      <!-- 從 Supabase 自動抓團 -->
+      <div class="box">
+        <label style="margin-top:0; color:#e4e4e7; font-weight:bold;">① 輸入團務 ID 從後台自動載入</label>
+        <div class="row">
+          <input id="groupIdInput" placeholder="例如：330" />
+          <button class="btn purple inline" onclick="fetchFromBackend()">從後台載入</button>
+        </div>
+        <div class="status" id="fetchStatus"></div>
+      </div>
+
+      <label>頂部小字（店名）</label>
+      <input id="shopName" value="REO代購｜日韓動漫預購" oninput="render()" />
+
+      <label>左上角標籤</label>
+      <input id="badgeText" value="預購" oninput="render()" />
+
+      <label>團務名稱</label>
+      <input id="groupTitle" value="" oninput="render()" />
+
+      <label>封面主視覺圖片網址（可手動改或選檔覆蓋）</label>
+      <input id="coverUrl" placeholder="https://..." oninput="uploadedCoverDataUrl=''; render()" />
+      <input type="file" accept="image/*" onchange="loadCoverFile(event)" />
+
+      <label>封面重點標語</label>
+      <input id="highlightText" value="標價含國際運｜走賣貨便貨到付款" oninput="render()" />
+
+      <label>預計出貨與收單時間</label>
+      <input id="metaLine" value="" oninput="render()" />
+
+      <label>品項清單（載入後可微調，格式：<code>品名, 價格, 圖片網址</code>）</label>
+      <textarea id="itemsInput" oninput="render()"></textarea>
+      <div class="hint">• 最多顯示前 10 項，會自動切換最適合的 2×2 / 3×2 / 3×3 / 4×3 網格。</div>
+
+      <button class="btn" onclick="render()">🔄 更新預覽</button>
+      <button class="btn secondary" onclick="downloadCard('coverCard', 'cover')">⬇️ 下載封面圖 (PNG)</button>
+      <button class="btn secondary" onclick="downloadCard('gridCard', 'pricelist')">⬇️ 下載價目拼圖 (PNG)</button>
+    </div>
+
+    <div class="preview-col">
+      <div>
+        <div style="font-size:12px; color:#a1a1aa; margin-bottom:6px;">圖 1：封面圖（1080×1080）</div>
+        <div class="canvas-scaler">
+          <div class="card" id="coverCard">
+            <div class="card-header">
+              <div class="badge" id="cBadge">預購</div>
+              <div class="header-text">
+                <div class="shop-name" id="cShop"></div>
+                <div class="group-title" id="cTitle"></div>
+              </div>
+            </div>
+            <div class="cover-body"><img id="cCoverImg" crossorigin="anonymous" src="" alt="封面圖" /></div>
+            <div class="cover-footer">
+              <div class="price-pill" id="cHighlight"></div>
+              <div class="meta-line" id="cMeta"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:12px; color:#a1a1aa; margin-bottom:6px;">圖 2：價目拼圖（1080×1080）</div>
+        <div class="canvas-scaler">
+          <div class="card" id="gridCard">
+            <div class="card-header">
+              <div class="badge" id="gBadge">預購</div>
+              <div class="header-text">
+                <div class="shop-name" id="gShop"></div>
+                <div class="group-title" id="gTitle"></div>
+              </div>
+            </div>
+            <div class="grid-body" id="gridBody"></div>
+            <div class="grid-footer">
+              <span>REO代購｜價格以表單為準</span>
+              <span id="gFooterRight"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ★ 請填入你 admin.html 裡相同的 Supabase URL 與 Anon Key ★
+    const SUPABASE_URL = '你的_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = '你的_SUPABASE_ANON_KEY';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let uploadedCoverDataUrl = "";
+
+    async function fetchFromBackend() {
+      const id = document.getElementById('groupIdInput').value.trim();
+      const status = document.getElementById('fetchStatus');
+      if (!id) { status.innerText = '請先輸入團務 ID'; return; }
+
+      status.innerText = '載入中...';
+      try {
+        // 1. 抓取 groups 團務資訊
+        const { data: group, error: gErr } = await db
+          .from('groups')
+          .select('*')
+          .eq('id', id)
+          .single();
+
+        if (gErr || !group) throw new Error('找不到該團務 ID');
+
+        const groupName = group['團務名稱'] || group.name || '';
+        const cover = group['封面圖'] || group['圖片網址'] || group.cover_url || group.image || '';
+        const deadline = group['截單時間'] || group.deadline || '';
+
+        document.getElementById('groupTitle').value = groupName;
+        if (cover) {
+          uploadedCoverDataUrl = "";
+          document.getElementById('coverUrl').value = cover;
+        }
+        document.getElementById('metaLine').value = deadline ? `收單時間：${deadline}` : '';
+
+        // 2. 抓取該團商品清單（常見表名為 products，關聯欄位為 group_id 或 團務名稱）
+        let { data: items, error: pErr } = await db
+          .from('products')
+          .select('*')
+          .eq('group_id', id);
+
+        if (pErr || !items || items.length === 0) {
+          // 若沒有 group_id 關聯，改用 團務名稱 查一次
+          const res = await db
+            .from('products')
+            .select('*')
+            .eq('團務名稱', groupName);
+          items = res.data || [];
+        }
+
+        const lines = (items || []).slice(0, 10).map(it => {
+          const name = it['品名'] || it['商品名稱'] || it.name || '商品';
+          const price = it['價格'] || it['單價'] || it.price || '';
+          const img = it['圖片網址'] || it['圖片'] || it.image_url || it.image || '';
+          const priceText = String(price).startsWith('$') || String(price).includes('NT') ? price : `$${price}`;
+          return `${name}, ${priceText}, ${img}`;
+        });
+
+        document.getElementById('itemsInput').value = lines.join('\n');
+        status.innerText = `✅ 已載入「${groupName}」，共 ${items.length} 項商品`;
+        render();
+      } catch (err) {
+        status.innerText = `❌ 載入失敗：${err.message}`;
+      }
+    }
+
+    function loadCoverFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { uploadedCoverDataUrl = reader.result; render(); };
+      reader.readAsDataURL(file);
+    }
+
+    function parseItems() {
+      const raw = document.getElementById('itemsInput').value.trim();
+      if (!raw) return [];
+      return raw.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 10).map(line => {
+        const parts = line.split(',').map(s => s.trim());
+        return { name: parts[0] || '未命名品項', price: parts[1] || '', img: parts[2] || '' };
+      });
+    }
+
+    function render() {
+      const shop = document.getElementById('shopName').value;
+      const badge = document.getElementById('badgeText').value;
+      const title = document.getElementById('groupTitle').value;
+      const highlight = document.getElementById('highlightText').value;
+      const meta = document.getElementById('metaLine').value;
+      const coverUrl = uploadedCoverDataUrl || document.getElementById('coverUrl').value.trim();
+
+      document.getElementById('cBadge').innerText = badge;
+      document.getElementById('cShop').innerText = shop;
+      document.getElementById('cTitle').innerText = title;
+      document.getElementById('cHighlight').innerText = highlight;
+      document.getElementById('cMeta').innerText = meta;
+      document.getElementById('cCoverImg').src = coverUrl;
+
+      document.getElementById('gBadge').innerText = badge;
+      document.getElementById('gShop').innerText = shop;
+      document.getElementById('gTitle').innerText = title;
+      document.getElementById('gFooterRight').innerText = meta;
+
+      const items = parseItems();
+      const body = document.getElementById('gridBody');
+      const count = items.length;
+
+      let cols = 2, rows = 2;
+      if (count <= 1) { cols = 1; rows = 1; }
+      else if (count === 2) { cols = 2; rows = 1; }
+      else if (count <= 4) { cols = 2; rows = 2; }
+      else if (count <= 6) { cols = 3; rows = 2; }
+      else if (count <= 9) { cols = 3; rows = 3; }
+      else { cols = 4; rows = 3; }
+
+      body.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      body.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+
+      body.innerHTML = items.map(it => `
+        <div class="item-card">
+          <div class="item-img-wrap">
+            ${it.img ? `<img crossorigin="anonymous" src="${it.img}" alt="${it.name}">` : `<span style="color:#9ca3af;font-size:20px;">無圖片</span>`}
+          </div>
+          <div class="item-name">${it.name}</div>
+          <div class="item-price">${it.price}</div>
+        </div>
+      `).join('');
+    }
+
+    async function downloadCard(id, suffix) {
+      const el = document.getElementById(id);
+      const prevTransform = el.style.transform;
+      el.style.transform = 'none';
+      const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#fffaf5' });
+      el.style.transform = prevTransform;
+
+      const link = document.createElement('a');
+      link.download = `${document.getElementById('groupTitle').value || 'reo'}_${suffix}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    render();
+  </script>
+</body>
+</html>
