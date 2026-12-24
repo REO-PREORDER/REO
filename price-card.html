@@ -469,16 +469,24 @@
     }
 
     async function tryFetchBlobUrl(url) {
-      if (!url || url.startsWith('data:') || url.startsWith('blob:')) return null;
-      try {
-        const res = await fetch(url, { mode: 'cors' });
-        if (!res.ok) return null;
-        const blob = await res.blob();
-        return URL.createObjectURL(blob);
-      } catch {
-        return null;
-      }
+  if (!url || url.startsWith('data:') || url.startsWith('blob:')) return null;
+  const candidates = [
+    url,
+    // 如果原圖擋 CORS，改走 wsrv.nl 代理轉發（只用在匯出，不影響原本預覽）
+    `https://wsrv.nl/?url=${encodeURIComponent(url)}`
+  ];
+  for (const target of candidates) {
+    try {
+      const res = await fetch(target, { mode: 'cors' });
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      if (blob.size > 0) return URL.createObjectURL(blob);
+    } catch {
+      // 換下一個 candidate
     }
+  }
+  return null;
+}
 
     async function downloadCard(id, suffix, options = {}) {
       const el = document.getElementById(id);
