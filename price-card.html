@@ -105,6 +105,25 @@
     }
     .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
 
+    /* 共用大圖＋角色價格牆 */
+    .shared-body {
+      flex: 1; padding: 24px 34px 32px; display: flex; flex-direction: column; gap: 20px; min-height: 0;
+    }
+    .shared-hero {
+      flex: 0 0 430px; background: #131318; border: 2px solid #2f2f3b; border-radius: 18px;
+      padding: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .shared-hero img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; }
+    .shared-chips {
+      flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-content: start; overflow: hidden;
+    }
+    .shared-chip {
+      background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 14px;
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .shared-chip-name { font-size: 24px; font-weight: 800; color: #f4f4f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shared-chip-price { font-size: 24px; font-weight: 900; color: #60a5fa; flex-shrink: 0; }
+
     /* Modal 共用 */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85);
@@ -188,6 +207,7 @@
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
         • 相同「商品分類」會自動合併成同一張價目圖。<br>
+        • 若多數品項共用同一張集合圖，會自動切換為「上方大圖＋角色價格牆」並支援分頁。<br>
         • 匯出時會自動透過 wsrv.nl／images.weserv.nl 代理轉換 Drive 縮圖以突破跨域限制。
       </div>
 
@@ -356,6 +376,42 @@
       return s;
     }
 
+    function getImgGroupKey(url) {
+      if (!url) return '';
+      const s = String(url).trim();
+      const m = s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      return m ? `gdrive:${m[1]}` : toDirectImgUrl(s);
+    }
+
+    function detectSharedImageGroup(items) {
+      if (!Array.isArray(items) || items.length < 3) {
+        return { isShared: false, sharedImg: '' };
+      }
+      const countMap = new Map();
+      const rawMap = new Map();
+
+      for (const it of items) {
+        const key = getImgGroupKey(it.img);
+        if (!key) continue;
+        countMap.set(key, (countMap.get(key) || 0) + 1);
+        if (!rawMap.has(key)) rawMap.set(key, toDirectImgUrl(it.img));
+      }
+
+      let bestKey = '';
+      let bestCount = 0;
+      for (const [key, cnt] of countMap.entries()) {
+        if (cnt > bestCount) {
+          bestKey = key;
+          bestCount = cnt;
+        }
+      }
+
+      return {
+        isShared: bestCount >= 3 && bestCount / items.length >= 0.6,
+        sharedImg: rawMap.get(bestKey) || ''
+      };
+    }
+
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;')
@@ -517,33 +573,38 @@
         map.get(category).items.push({ name, price, img, desc });
       });
 
-      return Array.from(map.values());
+      const pages = [];
+      for (const grp of map.values()) {
+        const { isShared, sharedImg } = detectSharedImageGroup(grp.items);
+        if (isShared) {
+          const pageSize = 12;
+          const totalPages = Math.ceil(grp.items.length / pageSize);
+          for (let p = 0; p < totalPages; p++) {
+            const slice = grp.items.slice(p * pageSize, (p + 1) * pageSize);
+            const label = totalPages > 1 ? `${grp.category} (${p + 1}/${totalPages})` : grp.category;
+            pages.push({
+              category: grp.category,
+              label,
+              totalCount: grp.items.length,
+              isShared: true,
+              sharedImg,
+              items: slice
+            });
+          }
+        } else {
+          pages.push({
+            category: grp.category,
+            label: grp.category,
+            totalCount: grp.items.length,
+            isShared: false,
+            sharedImg: '',
+            items: grp.items.slice(0, 12)
+          });
+        }
+      }
+      return pages;
     }
-function detectSharedImageGroup(items) {
-  if (items.length < 3) return { isShared: false, sharedImg: '' };
 
-  const countMap = new Map();
-  items.forEach((it) => {
-    const key = toDirectImgUrl(it.img);
-    if (!key) return;
-    countMap.set(key, (countMap.get(key) || 0) + 1);
-  });
-
-  let topImg = '';
-  let topCount = 0;
-  for (const [img, cnt] of countMap.entries()) {
-    if (cnt > topCount) {
-      topImg = img;
-      topCount = cnt;
-    }
-  }
-
-  // 同張圖被至少 3 個品項共用，且超過一半品項都用它
-  return {
-    isShared: topCount >= 3 && topCount / items.length >= 0.6,
-    sharedImg: topImg
-  };
-}
     function getGridLayout(count) {
       if (count <= 1) return { cols: 1, rows: 1 };
       if (count === 2) return { cols: 2, rows: 1 };
@@ -583,15 +644,55 @@ function detectSharedImageGroup(items) {
 
       const grid = document.getElementById('catCardsGrid');
       grid.innerHTML = currentGroups.map((grp, idx) => {
-        const visibleItems = grp.items.slice(0, 12);
-        const { cols, rows } = getGridLayout(visibleItems.length);
         const cardId = `catCard_${idx}`;
-        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
+        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.label)}`;
+
+        let bodyHtml = '';
+        if (grp.isShared) {
+          bodyHtml = `
+            <div class="shared-body">
+              <div class="shared-hero">
+                ${grp.sharedImg
+                  ? `<img src="${escapeHtml(grp.sharedImg)}" alt="${escapeHtml(grp.label)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                  : `<span class="img-fallback">無圖片</span>`}
+              </div>
+              <div class="shared-chips">
+                ${grp.items.map(it => `
+                  <div class="shared-chip">
+                    <span class="shared-chip-name">${escapeHtml(it.name)}</span>
+                    <span class="shared-chip-price">${escapeHtml(it.price)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        } else {
+          const { cols, rows } = getGridLayout(grp.items.length);
+          bodyHtml = `
+            <div class="cat-grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);">
+              ${grp.items.map(it => {
+                const imgUrl = toDirectImgUrl(it.img);
+                return `
+                  <div class="cat-item">
+                    <div class="cat-img-wrap">
+                      ${imgUrl
+                        ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                        : `<span class="img-fallback">無圖片</span>`}
+                    </div>
+                    <div class="cat-item-name">${escapeHtml(it.name)}</div>
+                    <div class="cat-item-price">${escapeHtml(it.price)}</div>
+                    ${it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }
 
         return `
           <div class="card-slot">
             <div class="card-slot-bar">
-              <span>#${idx + 1} ${escapeHtml(grp.category)}（${grp.items.length} 款）</span>
+              <span>#${idx + 1} ${escapeHtml(grp.label)}（${grp.items.length} 款）</span>
               <button class="btn secondary sm" data-card-id="${cardId}" data-suffix="${escapeHtml(fileSuffix)}">下載此張</button>
             </div>
             <div class="canvas-scaler">
@@ -604,26 +705,10 @@ function detectSharedImageGroup(items) {
                   </div>
                 </div>
                 <div class="cat-banner">
-                  <span class="cat-name">${escapeHtml(grp.category)}</span>
-                  <span class="cat-count">共 ${grp.items.length} 款</span>
+                  <span class="cat-name">${escapeHtml(grp.label)}</span>
+                  <span class="cat-count">共 ${grp.totalCount} 款</span>
                 </div>
-                <div class="cat-grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);">
-                  ${visibleItems.map(it => {
-                    const imgUrl = toDirectImgUrl(it.img);
-                    return `
-                      <div class="cat-item">
-                        <div class="cat-img-wrap">
-                          ${imgUrl
-                            ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
-                            : `<span class="img-fallback">無圖片</span>`}
-                        </div>
-                        <div class="cat-item-name">${escapeHtml(it.name)}</div>
-                        <div class="cat-item-price">${escapeHtml(it.price)}</div>
-                        ${it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
+                ${bodyHtml}
               </div>
             </div>
           </div>
@@ -824,15 +909,15 @@ function detectSharedImageGroup(items) {
       try {
         for (let i = 0; i < total; i++) {
           const grp = currentGroups[i];
-          const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
+          const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.label)}`;
           const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
 
           updateProgressModal({
             current: i,
             total,
-            label: `正在產生第 ${i + 1} / ${total} 張（${scale}x）：${grp.category}`
+            label: `正在產生第 ${i + 1} / ${total} 張（${scale}x）：${grp.label}`
           });
-          if (status) status.innerText = `批次產生中（${i + 1}/${total}，${scale}x）：${grp.category}`;
+          if (status) status.innerText = `批次產生中（${i + 1}/${total}，${scale}x）：${grp.label}`;
 
           try {
             const { url, blockedImgCount } = await renderCardToUrl(`catCard_${i}`);
