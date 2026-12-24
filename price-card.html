@@ -45,7 +45,7 @@
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
     .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
 
-    /* 1080x1080 畫布（網站同款暗色配色） */
+    /* 1080x1080 畫布（暗色配色） */
     .card {
       width: 1080px; height: 1080px;
       background: radial-gradient(circle at 50% 0%, #232636 0%, #121216 58%, #0e0e12 100%);
@@ -78,30 +78,35 @@
     /* 分類價目圖 */
     .cat-banner {
       background: #191c26; border-bottom: 2px solid #2c3142;
-      padding: 16px 38px; display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 38px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
     }
-    .cat-name { font-size: 36px; font-weight: 900; color: #f8fafc; }
-    .cat-count { font-size: 24px; font-weight: 700; color: #34d399; }
+    .cat-banner-left { display: flex; align-items: baseline; gap: 16px; min-width: 0; }
+    .cat-name { font-size: 34px; font-weight: 900; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cat-count { font-size: 23px; font-weight: 700; color: #34d399; white-space: nowrap; }
+    .uniform-price-badge {
+      background: #2563eb; color: #fff; font-size: 26px; font-weight: 900;
+      padding: 6px 20px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
 
     .cat-grid {
-      flex: 1; padding: 24px 32px 32px; display: grid; gap: 18px;
+      flex: 1; padding: 22px 30px 30px; display: grid; gap: 16px;
       align-content: stretch; min-height: 0;
     }
     .cat-item {
       background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 18px;
-      padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      text-align: center; min-height: 0; overflow: hidden;
+      padding: 14px 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      text-align: center; min-height: 0; gap: 6px;
     }
     .cat-img-wrap {
-      width: 100%; flex: 1; min-height: 0; background: #131318; border-radius: 12px; padding: 8px;
-      display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
+      width: 100%; flex: 1; min-height: 110px; background: #131318; border-radius: 12px; padding: 8px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
-    .cat-item-name { font-size: 24px; font-weight: 800; color: #f4f4f5; line-height: 1.2; }
-    .cat-item-price { font-size: 30px; font-weight: 900; color: #60a5fa; line-height: 1.2; }
+    .cat-item-name { font-size: 23px; font-weight: 800; color: #f4f4f5; line-height: 1.2; word-break: break-word; }
+    .cat-item-price { font-size: 28px; font-weight: 900; color: #60a5fa; line-height: 1.15; }
     .cat-item-desc {
-      font-size: 18px; color: #a1a1aa; line-height: 1.3; margin-top: 4px;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      font-size: 16px; color: #cbd5e1; line-height: 1.35;
+      white-space: normal; word-break: break-word;
     }
     .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
 
@@ -117,10 +122,6 @@
     .shared-price-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 0 4px;
-    }
-    .shared-price-tag {
-      background: #2563eb; color: #fff; font-size: 24px; font-weight: 900;
-      padding: 6px 18px; border-radius: 999px;
     }
     .shared-chips {
       display: flex; flex-wrap: wrap; gap: 10px; max-height: 220px; overflow: hidden; align-content: flex-start;
@@ -214,9 +215,9 @@
       <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 相同「商品分類」會自動合併成同一張價目圖。<br>
-        • 若多數品項共用同一張集合圖，會自動切換為「海報主視覺＋膠囊角色牆」。<br>
-        • 匯出時會自動透過 wsrv.nl／images.weserv.nl 代理轉換 Drive 縮圖以突破跨域限制。
+        • 相同「商品分類」會自動合併成價目圖；價格全相同時只在頂部顯示一個單價。<br>
+        • 分類超過 8 款會自動分頁（1/2、2/2），保留完整商品說明不截斷。<br>
+        • 若多數品項共用同一張集合圖，會自動切換為「海報主視覺＋膠囊角色牆」。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
@@ -389,6 +390,17 @@
       const s = String(url).trim();
       const m = s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
       return m ? `gdrive:${m[1]}` : toDirectImgUrl(s);
+    }
+
+    function normalizePrice(price) {
+      return String(price || '').replace(/\s+/g, '').trim();
+    }
+
+    function getUniformPrice(items) {
+      const prices = (items || []).map(i => normalizePrice(i.price)).filter(Boolean);
+      if (!prices.length) return '';
+      const unique = Array.from(new Set(prices));
+      return unique.length === 1 ? unique[0] : '';
     }
 
     function detectSharedImageGroup(items) {
@@ -585,27 +597,31 @@
       for (const grp of map.values()) {
         const { isShared, sharedImg } = detectSharedImageGroup(grp.items);
         if (isShared) {
-          const uniquePrices = Array.from(new Set(grp.items.map(i => i.price).filter(Boolean)));
-          const uniformPrice = uniquePrices.length === 1 ? uniquePrices[0] : '';
           pages.push({
             category: grp.category,
             label: grp.category,
             totalCount: grp.items.length,
             isShared: true,
             sharedImg,
-            uniformPrice,
+            uniformPrice: getUniformPrice(grp.items),
             items: grp.items
           });
         } else {
-          pages.push({
-            category: grp.category,
-            label: grp.category,
-            totalCount: grp.items.length,
-            isShared: false,
-            sharedImg: '',
-            uniformPrice: '',
-            items: grp.items.slice(0, 12)
-          });
+          const pageSize = 8;
+          const totalPages = Math.ceil(grp.items.length / pageSize);
+          for (let p = 0; p < totalPages; p++) {
+            const slice = grp.items.slice(p * pageSize, (p + 1) * pageSize);
+            const label = totalPages > 1 ? `${grp.category} (${p + 1}/${totalPages})` : grp.category;
+            pages.push({
+              category: grp.category,
+              label,
+              totalCount: grp.items.length,
+              isShared: false,
+              sharedImg: '',
+              uniformPrice: getUniformPrice(slice),
+              items: slice
+            });
+          }
         }
       }
       return pages;
@@ -616,8 +632,7 @@
       if (count === 2) return { cols: 2, rows: 1 };
       if (count <= 4) return { cols: 2, rows: 2 };
       if (count <= 6) return { cols: 3, rows: 2 };
-      if (count <= 9) return { cols: 3, rows: 3 };
-      return { cols: 4, rows: 3 };
+      return { cols: 4, rows: 2 };
     }
 
     function render() {
@@ -665,7 +680,7 @@
               ${grp.uniformPrice ? `
                 <div class="shared-price-bar">
                   <span style="font-size:22px;color:#a1a1aa;font-weight:700;">可選角色（${grp.items.length} 款）</span>
-                  <span class="shared-price-tag">單款 ${escapeHtml(grp.uniformPrice)}</span>
+                  <span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>
                 </div>
               ` : ''}
               <div class="shared-chips">
@@ -692,7 +707,7 @@
                         : `<span class="img-fallback">無圖片</span>`}
                     </div>
                     <div class="cat-item-name">${escapeHtml(it.name)}</div>
-                    <div class="cat-item-price">${escapeHtml(it.price)}</div>
+                    ${!grp.uniformPrice && it.price ? `<div class="cat-item-price">${escapeHtml(it.price)}</div>` : ''}
                     ${it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
                   </div>
                 `;
@@ -717,8 +732,13 @@
                   </div>
                 </div>
                 <div class="cat-banner">
-                  <span class="cat-name">${escapeHtml(grp.label)}</span>
-                  <span class="cat-count">共 ${grp.totalCount} 款</span>
+                  <div class="cat-banner-left">
+                    <span class="cat-name">${escapeHtml(grp.label)}</span>
+                    <span class="cat-count">共 ${grp.totalCount} 款</span>
+                  </div>
+                  ${!grp.isShared && grp.uniformPrice
+                    ? `<span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>`
+                    : ''}
                 </div>
                 ${bodyHtml}
               </div>
