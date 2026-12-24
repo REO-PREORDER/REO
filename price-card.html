@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>REO代購 - 開團價目圖產生器（一項一圖版）</title>
+  <title>REO代購 - 開團價目圖產生器（分類拼圖＋說明版）</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -18,7 +18,7 @@
       width: 100%; padding: 8px 10px; margin-top: 4px;
       background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff; font-size: 13px;
     }
-    textarea { min-height: 150px; font-family: monospace; }
+    textarea { min-height: 170px; font-family: monospace; }
     .row { display: flex; gap: 8px; align-items: flex-end; }
     .row input { flex: 1; }
     .btn {
@@ -38,7 +38,6 @@
     .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
     .section-title { font-size: 14px; color: #e4e4e7; font-weight: 700; }
 
-    /* 單張 1080x1080 縮放預覽 */
     .cards-grid { display: flex; flex-wrap: wrap; gap: 18px; }
     .card-slot { display: flex; flex-direction: column; gap: 8px; }
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
@@ -50,15 +49,15 @@
     }
     .card-header {
       background: linear-gradient(135deg, #2b213a 0%, #4c2d5c 100%);
-      color: #fff; padding: 28px 40px; display: flex; align-items: center; gap: 24px;
+      color: #fff; padding: 26px 38px; display: flex; align-items: center; gap: 22px;
     }
     .badge {
       background: #f59e0b; color: #1f2937; font-weight: 900; font-size: 32px;
       padding: 10px 22px; border-radius: 14px; letter-spacing: 2px; flex-shrink: 0;
     }
     .header-text { flex: 1; min-width: 0; }
-    .shop-name { font-size: 22px; color: #fde68a; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
-    .group-title { font-size: 40px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shop-name { font-size: 20px; color: #fde68a; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
+    .group-title { font-size: 38px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* 封面圖 */
     .cover-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
@@ -70,34 +69,51 @@
     }
     .meta-line { font-size: 26px; font-weight: 700; color: #f3f4f6; }
 
-    /* 單品項價目卡 */
-    .single-body {
-      flex: 1; padding: 36px 44px; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 26px; min-height: 0;
+    /* 分類價目圖 */
+    .cat-banner {
+      background: #f3e8ff; border-bottom: 3px solid #d8b4fe;
+      padding: 16px 38px; display: flex; align-items: center; justify-content: space-between;
     }
-    .single-img-box {
-      width: 100%; flex: 1; min-height: 0; background: #ffffff;
-      border: 3px solid #e5e7eb; border-radius: 28px; padding: 28px;
-      display: flex; align-items: center; justify-content: center;
+    .cat-name { font-size: 36px; font-weight: 900; color: #3b0764; }
+    .cat-count { font-size: 24px; font-weight: 700; color: #6b21a8; }
+
+    .cat-grid {
+      flex: 1; padding: 22px 30px; display: grid; gap: 16px;
+      align-content: stretch; min-height: 0;
     }
-    .single-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; }
-    .single-info {
-      width: 100%; background: #ffffff; border: 3px solid #e5e7eb; border-radius: 24px;
-      padding: 24px 36px; display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    .cat-item {
+      background: #ffffff; border: 2px solid #e5e7eb; border-radius: 18px;
+      padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      text-align: center; min-height: 0; overflow: hidden;
     }
-    .single-name { font-size: 42px; font-weight: 900; color: #1f2937; line-height: 1.2; }
-    .single-price { font-size: 54px; font-weight: 900; color: #dc2626; white-space: nowrap; }
-    .single-footer {
+    .cat-img-wrap {
+      width: 100%; flex: 1; min-height: 0;
+      display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
+    }
+    .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+    .cat-item-name { font-size: 22px; font-weight: 800; color: #1f2937; line-height: 1.2; }
+    .cat-item-price { font-size: 28px; font-weight: 900; color: #dc2626; line-height: 1.2; }
+    .cat-item-desc {
+      font-size: 16px; color: #4b5563; line-height: 1.25; margin-top: 4px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+
+    .cat-desc-bar {
+      background: #ffffff; border-top: 2px solid #e5e7eb;
+      padding: 14px 36px; font-size: 22px; color: #374151; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cat-footer {
       background: #f3f4f6; color: #4b5563; font-size: 22px; font-weight: 700;
-      padding: 16px 40px; display: flex; justify-content: space-between;
+      padding: 14px 38px; display: flex; justify-content: space-between;
     }
-    .img-fallback { color: #9ca3af; font-size: 28px; font-weight: 700; }
+    .img-fallback { color: #9ca3af; font-size: 20px; font-weight: 700; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="panel">
-      <h3>🎨 開團價目圖產生器（一項一圖）</h3>
+      <h3>🎨 開團價目圖產生器（一分類一張圖）</h3>
 
       <div class="box">
         <label style="margin-top:0; color:#e4e4e7; font-weight:bold;">① 輸入團務 ID 從後台自動載入</label>
@@ -127,16 +143,16 @@
       <label>預計出貨與收單時間</label>
       <input id="metaLine" value="" oninput="render()" />
 
-      <label>品項清單（每行一項，格式：<code>品名, 價格, 圖片網址</code>）</label>
+      <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 每個品項都會獨立生成一張 1080×1080 價目圖（最多 10 項）。<br>
-        • Google Drive 連結會自動轉成縮圖直連，請確認共用權限為「知道連結的任何人可檢視」。
+        • 相同「分類」會自動合併成同一張 1080×1080 價目圖。<br>
+        • 若沒填分類，會自動歸類為「其他」；說明內有逗號建議用全形「，」。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
       <button class="btn secondary" onclick="downloadCard('coverCard', '00_cover')">⬇️ 下載封面圖 (PNG)</button>
-      <button class="btn amber" onclick="downloadAllItems()">⬇️ 一鍵下載全部品項圖 (PNG)</button>
+      <button class="btn amber" onclick="downloadAllCategories()">⬇️ 一鍵下載全部分類圖 (PNG)</button>
     </div>
 
     <div class="preview-col">
@@ -169,10 +185,10 @@
 
       <div>
         <div class="section-bar">
-          <span class="section-title" id="itemsCountTitle">品項獨立價目圖（0 張）</span>
-          <button class="btn amber sm" onclick="downloadAllItems()">全部下載</button>
+          <span class="section-title" id="catsCountTitle">分類價目圖（0 張）</span>
+          <button class="btn amber sm" onclick="downloadAllCategories()">全部下載</button>
         </div>
-        <div class="cards-grid" id="itemCardsGrid"></div>
+        <div class="cards-grid" id="catCardsGrid"></div>
       </div>
     </div>
   </div>
@@ -183,7 +199,7 @@
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let uploadedCoverDataUrl = "";
-    let currentItems = [];
+    let currentGroups = [];
 
     function toDirectImgUrl(url) {
       if (!url) return '';
@@ -204,7 +220,7 @@
     }
 
     function sanitizeFilename(str) {
-      return String(str || 'item').replace(/[\\/:*?"<>|]/g, '_').trim();
+      return String(str || 'category').replace(/[\\/:*?"<>|]/g, '_').trim();
     }
 
     async function fetchFromBackend() {
@@ -246,12 +262,30 @@
           items = res.data || [];
         }
 
-        const lines = (items || []).slice(0, 10).map(it => {
-          const name = it['品名'] || it['商品名稱'] || it.name || '商品';
+        const lines = (items || []).map(it => {
+          const category = (
+            it['分類'] ||
+            it['商品分類'] ||
+            it['類別'] ||
+            it.category ||
+            it.type ||
+            '其他'
+          ).replace(/[\r\n]+/g, ' ').replace(/,/g, '，');
+          const name = (it['品名'] || it['商品名稱'] || it.name || '商品').replace(/,/g, '，');
           const price = it['價格'] || it['單價'] || it.price || '';
           const img = it['圖片網址'] || it['圖片'] || it.image_url || it.image || '';
+          const desc = (
+            it['商品說明'] ||
+            it['說明'] ||
+            it['描述'] ||
+            it['規格'] ||
+            it.description ||
+            it.desc ||
+            it.note ||
+            ''
+          ).replace(/[\r\n]+/g, ' ').replace(/,/g, '，');
           const priceText = String(price).startsWith('$') || String(price).includes('NT') ? price : `$${price}`;
-          return `${name}, ${priceText}, ${img}`;
+          return `${category}, ${name}, ${priceText}, ${img}, ${desc}`;
         });
 
         document.getElementById('itemsInput').value = lines.join('\n');
@@ -270,13 +304,35 @@
       reader.readAsDataURL(file);
     }
 
-    function parseItems() {
+    function parseAndGroupByCategory() {
       const raw = document.getElementById('itemsInput').value.trim();
       if (!raw) return [];
-      return raw.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 10).map(line => {
+
+      const map = new Map();
+      raw.split('\n').map(l => l.trim()).filter(Boolean).forEach(line => {
         const parts = line.split(',').map(s => s.trim());
-        return { name: parts[0] || '未命名品項', price: parts[1] || '', img: parts[2] || '' };
+        const category = parts[0] || '其他';
+        const name = parts[1] || '未命名品項';
+        const price = parts[2] || '';
+        const img = parts[3] || '';
+        const desc = parts.length > 4 ? parts.slice(4).join(', ').trim() : '';
+
+        if (!map.has(category)) {
+          map.set(category, { category, items: [] });
+        }
+        map.get(category).items.push({ name, price, img, desc });
       });
+
+      return Array.from(map.values());
+    }
+
+    function getGridLayout(count) {
+      if (count <= 1) return { cols: 1, rows: 1 };
+      if (count === 2) return { cols: 2, rows: 1 };
+      if (count <= 4) return { cols: 2, rows: 2 };
+      if (count <= 6) return { cols: 3, rows: 2 };
+      if (count <= 9) return { cols: 3, rows: 3 };
+      return { cols: 4, rows: 3 };
     }
 
     function render() {
@@ -302,18 +358,25 @@
         coverImg.style.display = 'none';
       }
 
-      currentItems = parseItems();
-      document.getElementById('itemsCountTitle').innerText = `品項獨立價目圖（${currentItems.length} 張）`;
+      currentGroups = parseAndGroupByCategory();
+      document.getElementById('catsCountTitle').innerText = `分類價目圖（${currentGroups.length} 張）`;
 
-      const grid = document.getElementById('itemCardsGrid');
-      grid.innerHTML = currentItems.map((it, idx) => {
-        const imgUrl = toDirectImgUrl(it.img);
-        const cardId = `itemCard_${idx}`;
-        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(it.name)}`;
+      const grid = document.getElementById('catCardsGrid');
+      grid.innerHTML = currentGroups.map((grp, idx) => {
+        const visibleItems = grp.items.slice(0, 12);
+        const { cols, rows } = getGridLayout(visibleItems.length);
+        const cardId = `catCard_${idx}`;
+        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
+
+        const descs = Array.from(new Set(
+          grp.items.map(it => it.desc).filter(Boolean)
+        ));
+        const groupDescText = descs.join('｜');
+
         return `
           <div class="card-slot">
             <div class="card-slot-bar">
-              <span>#${idx + 1} ${escapeHtml(it.name)}</span>
+              <span>#${idx + 1} ${escapeHtml(grp.category)}（${grp.items.length} 款）</span>
               <button class="btn secondary sm" onclick="downloadCard('${cardId}', '${escapeHtml(fileSuffix)}')">下載此張</button>
             </div>
             <div class="canvas-scaler">
@@ -325,18 +388,29 @@
                     <div class="group-title">${escapeHtml(title)}</div>
                   </div>
                 </div>
-                <div class="single-body">
-                  <div class="single-img-box">
-                    ${imgUrl
-                      ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
-                      : `<span class="img-fallback">無圖片</span>`}
-                  </div>
-                  <div class="single-info">
-                    <div class="single-name">${escapeHtml(it.name)}</div>
-                    <div class="single-price">${escapeHtml(it.price)}</div>
-                  </div>
+                <div class="cat-banner">
+                  <span class="cat-name">${escapeHtml(grp.category)}</span>
+                  <span class="cat-count">共 ${grp.items.length} 款</span>
                 </div>
-                <div class="single-footer">
+                <div class="cat-grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);">
+                  ${visibleItems.map(it => {
+                    const imgUrl = toDirectImgUrl(it.img);
+                    return `
+                      <div class="cat-item">
+                        <div class="cat-img-wrap">
+                          ${imgUrl
+                            ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                            : `<span class="img-fallback">無圖片</span>`}
+                        </div>
+                        <div class="cat-item-name">${escapeHtml(it.name)}</div>
+                        <div class="cat-item-price">${escapeHtml(it.price)}</div>
+                        ${it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+                ${groupDescText ? `<div class="cat-desc-bar">說明：${escapeHtml(groupDescText)}</div>` : ''}
+                <div class="cat-footer">
                   <span>REO代購｜價格以表單為準</span>
                   <span>${escapeHtml(meta)}</span>
                 </div>
@@ -365,15 +439,15 @@
       }
     }
 
-    async function downloadAllItems() {
-      if (!currentItems.length) {
-        alert('目前沒有品項可下載');
+    async function downloadAllCategories() {
+      if (!currentGroups.length) {
+        alert('目前沒有分類可下載');
         return;
       }
-      for (let i = 0; i < currentItems.length; i++) {
-        const it = currentItems[i];
-        const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(it.name)}`;
-        await downloadCard(`itemCard_${i}`, suffix);
+      for (let i = 0; i < currentGroups.length; i++) {
+        const grp = currentGroups[i];
+        const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
+        await downloadCard(`catCard_${i}`, suffix);
         await new Promise(r => setTimeout(r, 350));
       }
     }
