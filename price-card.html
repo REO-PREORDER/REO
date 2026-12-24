@@ -64,7 +64,7 @@
     .group-title { font-size: 38px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* 封面圖 */
-    .cover-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
+    .cover-body { flex: 1; min-height: 520px; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
     .cover-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 16px; }
     .cover-footer { background: #18181e; border-top: 2px solid #2c2c37; color: #fff; padding: 26px 40px; text-align: center; }
     .price-pill {
@@ -166,7 +166,7 @@
                 </div>
               </div>
               <div class="cover-body">
-                <img id="cCoverImg" src="" alt="封面圖" onerror="this.style.display='none'" onload="this.style.display='block'" />
+                <img id="cCoverImg" src="" alt="封面圖" crossorigin="anonymous" />
               </div>
               <div class="cover-footer">
                 <div class="price-pill" id="cHighlight"></div>
@@ -345,8 +345,11 @@
 
       const coverImg = document.getElementById('cCoverImg');
       if (coverUrl) {
+        coverImg.crossOrigin = 'anonymous';
         coverImg.style.display = 'block';
-        coverImg.src = coverUrl;
+        if (coverImg.src !== coverUrl) {
+          coverImg.src = coverUrl;
+        }
       } else {
         coverImg.removeAttribute('src');
         coverImg.style.display = 'none';
@@ -388,7 +391,7 @@
                       <div class="cat-item">
                         <div class="cat-img-wrap">
                           ${imgUrl
-                            ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                            ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" crossorigin="anonymous" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
                             : `<span class="img-fallback">無圖片</span>`}
                         </div>
                         <div class="cat-item-name">${escapeHtml(it.name)}</div>
@@ -405,41 +408,68 @@
       }).join('');
     }
 
+    async function waitImagesLoaded(container) {
+      const imgs = Array.from(container.querySelectorAll('img'));
+      await Promise.all(imgs.map(img => {
+        const src = img.getAttribute('src');
+        if (!src || img.style.display === 'none') return Promise.resolve();
+        if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+        return new Promise(resolve => {
+          const timer = setTimeout(resolve, 4000);
+          img.addEventListener('load', () => { clearTimeout(timer); resolve(); }, { once: true });
+          img.addEventListener('error', () => { clearTimeout(timer); resolve(); }, { once: true });
+        });
+      }));
+    }
+
     async function downloadCard(id, suffix) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  const prevTransform = el.style.transform;
-  el.style.transform = 'none';
-  try {
-    const canvas = await html2canvas(el, {
-      scale: 1,
-      useCORS: true,
-      backgroundColor: '#121216'
-    });
+      const el = document.getElementById(id);
+      if (!el) return;
+      const prevTransform = el.style.transform;
+      el.style.transform = 'none';
+      try {
+        await waitImagesLoaded(el);
 
-    const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
+        const coverImg = el.querySelector('#cCoverImg');
+        if (coverImg && coverImg.getAttribute('src') && !coverImg.src.startsWith('data:') && coverImg.naturalWidth === 0) {
+          alert('封面圖目前無法被匯出讀取（多為雲端硬碟跨域限制），請改用上方「選檔覆蓋」上傳封面圖後再下載。');
+          return;
+        }
 
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        alert('產生圖片失敗（可能受圖片跨域限制影響）');
-        return;
+        const canvas = await html2canvas(el, {
+          scale: 1,
+          useCORS: true,
+          backgroundColor: '#121216'
+        });
+
+        const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
+
+        await new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              reject(new Error('產生圖片失敗（可能受圖片跨域限制影響）'));
+              return;
+            }
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => {
+              URL.revokeObjectURL(url);
+              resolve();
+            }, 1500);
+          }, 'image/png');
+        });
+      } catch (err) {
+        console.error(err);
+        alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或圖片無法讀取'}`);
+      } finally {
+        el.style.transform = prevTransform;
       }
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-    }, 'image/png');
-  } catch (err) {
-    console.error(err);
-    alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或圖片無法讀取'}`);
-  } finally {
-    el.style.transform = prevTransform;
-  }
-}
+    }
 
     async function downloadAllCategories() {
       if (!currentGroups.length) {
