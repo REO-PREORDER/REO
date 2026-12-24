@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>REO代購 - 開團價目圖產生器（分類拼圖＋暗色配色）</title>
+  <title>REO代購 - 開團價目圖產生器（一分類一張圖）</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -55,15 +55,15 @@
     }
     .card-header {
       background: #18181e; border-bottom: 2px solid #2c2c37;
-      color: #fff; padding: 26px 38px; display: flex; align-items: center; gap: 22px;
+      color: #fff; padding: 24px 36px; display: flex; align-items: center; gap: 22px; flex-shrink: 0;
     }
     .badge {
       background: #2563eb; color: #fff; font-weight: 900; font-size: 32px;
       padding: 10px 22px; border-radius: 14px; letter-spacing: 2px; flex-shrink: 0;
     }
     .header-text { flex: 1; min-width: 0; }
-    .shop-name { font-size: 28px; color: #93c5fd; font-weight: 800; letter-spacing: 1.5px; line-height: 1.2; margin-bottom: 6px; }
-    .group-title { font-size: 38px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shop-name { font-size: 26px; color: #93c5fd; font-weight: 800; letter-spacing: 1.5px; line-height: 1.2; margin-bottom: 4px; }
+    .group-title { font-size: 36px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* 封面圖 */
     .cover-body { flex: 1; min-height: 520px; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
@@ -78,62 +78,54 @@
     /* 分類價目圖 */
     .cat-banner {
       background: #191c26; border-bottom: 2px solid #2c3142;
-      padding: 16px 38px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 16px 36px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0;
     }
     .cat-banner-left { display: flex; align-items: baseline; gap: 16px; min-width: 0; }
     .cat-name { font-size: 34px; font-weight: 900; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cat-count { font-size: 23px; font-weight: 700; color: #34d399; white-space: nowrap; }
     .uniform-price-badge {
-      background: #2563eb; color: #fff; font-size: 26px; font-weight: 900;
+      background: #2563eb; color: #fff; font-size: 25px; font-weight: 900;
       padding: 6px 20px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
     }
     .cat-shared-desc {
       background: #151821; border-bottom: 1px solid #282e3f;
-      padding: 10px 38px; font-size: 20px; color: #cbd5e1; line-height: 1.4;
+      padding: 10px 36px; font-size: 19px; color: #cbd5e1; line-height: 1.35; flex-shrink: 0;
     }
 
     .cat-grid {
-      flex: 1; padding: 22px 30px 30px; display: grid; gap: 16px;
-      align-content: stretch; min-height: 0;
+      flex: 1; padding: 20px 28px 28px; display: grid; gap: 14px;
+      align-content: stretch; min-height: 0; overflow: hidden;
     }
     .cat-item {
-      background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 18px;
-      padding: 14px 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      text-align: center; min-height: 0; gap: 6px;
+      background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 16px;
+      padding: 12px 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      text-align: center; min-height: 0; overflow: hidden; gap: 5px;
     }
     .cat-img-wrap {
-      width: 100%; flex: 1; min-height: 110px; background: #131318; border-radius: 12px; padding: 8px;
+      width: 100%; flex: 1; min-height: 0; background: #131318; border-radius: 12px; padding: 6px;
       display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
-    .cat-item-name { font-size: 23px; font-weight: 800; color: #f4f4f5; line-height: 1.2; word-break: break-word; }
-    .cat-item-price { font-size: 28px; font-weight: 900; color: #60a5fa; line-height: 1.15; }
-    .cat-item-desc {
-      font-size: 16px; color: #cbd5e1; line-height: 1.35;
-      white-space: normal; word-break: break-word;
-    }
-    .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
+    .cat-item-name { font-weight: 800; color: #f4f4f5; line-height: 1.15; word-break: break-word; }
+    .cat-item-price { font-weight: 900; color: #60a5fa; line-height: 1.15; }
+    .cat-item-desc { color: #cbd5e1; line-height: 1.3; white-space: normal; word-break: break-word; }
+    .img-fallback { color: #71717a; font-size: 18px; font-weight: 700; }
 
     /* 共用大圖海報＋膠囊角色牆 */
     .shared-body {
-      flex: 1; padding: 22px 32px 30px; display: flex; flex-direction: column; gap: 16px; min-height: 0;
+      flex: 1; padding: 20px 30px 28px; display: flex; flex-direction: column; gap: 14px; min-height: 0;
     }
     .shared-hero {
       flex: 1; min-height: 0; background: #131318; border: 1px solid #2f2f3b; border-radius: 18px;
       padding: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .shared-hero img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; }
-    .shared-price-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 0 4px;
-    }
-    .shared-chips {
-      display: flex; flex-wrap: wrap; gap: 10px; max-height: 220px; overflow: hidden; align-content: flex-start;
-    }
+    .shared-price-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+    .shared-chips { display: flex; flex-wrap: wrap; gap: 10px; max-height: 210px; overflow: hidden; align-content: flex-start; }
     .shared-chip {
       background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 999px; padding: 8px 16px; display: inline-flex; align-items: center; gap: 8px;
-      font-size: 22px; font-weight: 700; color: #f4f4f5;
+      border-radius: 999px; padding: 7px 15px; display: inline-flex; align-items: center; gap: 8px;
+      font-size: 21px; font-weight: 700; color: #f4f4f5;
     }
     .shared-chip-price { color: #60a5fa; font-weight: 900; }
 
@@ -156,22 +148,11 @@
     .modal-counter { font-size: 13px; color: #93c5fd; font-weight: 700; white-space: nowrap; min-width: 64px; text-align: center; }
     .modal-tip { font-size: 12px; color: #a1a1aa; line-height: 1.45; }
 
-    /* 匯出進度框 */
     .progress-backdrop { z-index: 10000; }
-    .progress-bar-track {
-      width: 100%; height: 12px; background: #27272a; border-radius: 999px; overflow: hidden;
-    }
-    .progress-bar-fill {
-      width: 0%; height: 100%; background: linear-gradient(90deg, #2563eb, #34d399);
-      transition: width 0.25s ease;
-    }
-    .progress-meta {
-      display: flex; justify-content: space-between; font-size: 13px; color: #e4e4e7; font-weight: 700;
-    }
-    .progress-log {
-      max-height: 180px; overflow-y: auto; background: #121216; border: 1px solid #27272a;
-      border-radius: 8px; padding: 10px; font-size: 12px; color: #d4d4d8; line-height: 1.6;
-    }
+    .progress-bar-track { width: 100%; height: 12px; background: #27272a; border-radius: 999px; overflow: hidden; }
+    .progress-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #2563eb, #34d399); transition: width 0.25s ease; }
+    .progress-meta { display: flex; justify-content: space-between; font-size: 13px; color: #e4e4e7; font-weight: 700; }
+    .progress-log { max-height: 180px; overflow-y: auto; background: #121216; border: 1px solid #27272a; border-radius: 8px; padding: 10px; font-size: 12px; color: #d4d4d8; line-height: 1.6; }
     .progress-actions { display: flex; gap: 10px; }
     .progress-actions .btn { margin-top: 0; flex: 1; }
   </style>
@@ -194,7 +175,7 @@
       <select id="exportScaleSelect">
         <option value="1">1x（1080×1080，最快、省記憶體）</option>
         <option value="1.5" selected>1.5x（1620×1620，推薦高清）</option>
-        <option value="2">2x（2160×2160，極致銳利、批次較吃記憶體）</option>
+        <option value="2">2x（2160×2160，極致銳利）</option>
       </select>
 
       <label>頂部小字（店名）</label>
@@ -219,9 +200,9 @@
       <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 價格與商品說明若全相同，會自動合併顯示在頂部，不重複印在每格。<br>
-        • 分類超過 8 款會自動分頁（1/2、2/2），保留完整說明不截斷。<br>
-        • 若多數品項共用同一張集合圖，會自動切換為「海報主視覺＋膠囊角色牆」。
+        • 每個「商品分類」固定出 1 張圖（不拆頁、不合併成整團 1 張）。<br>
+        • 分類內價格或說明全相同時，自動合併顯示在頂部。<br>
+        • 若多數品項共用同一張集合圖，自動改為「海報主視覺＋膠囊角色牆」。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
@@ -312,10 +293,10 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_793taIIHtCXRa3JtzkdcRg_Q18IjaWo';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    let uploadedCoverDataUrl = "";
+    let uploadedCoverDataUrl = '';
     let currentGroups = [];
     let isExporting = false;
-    let activeModalBlobUrl = "";
+    let activeModalBlobUrl = '';
     let batchResults = [];
     let batchIndex = 0;
 
@@ -400,21 +381,14 @@
       return String(price || '').replace(/\s+/g, '').trim();
     }
 
-    function getUniformPrice(items) {
-      const prices = (items || []).map(i => normalizePrice(i.price)).filter(Boolean);
-      if (!prices.length) return '';
-      const unique = Array.from(new Set(prices));
-      return unique.length === 1 ? unique[0] : '';
-    }
-
     function normalizeDesc(desc) {
       return String(desc || '').replace(/\s+/g, ' ').trim();
     }
 
-    function getUniformDesc(items) {
-      const descs = (items || []).map(i => normalizeDesc(i.desc)).filter(Boolean);
-      if (!descs.length) return '';
-      const unique = Array.from(new Set(descs));
+    function getUniformValue(items, getter) {
+      const vals = (items || []).map(getter).filter(Boolean);
+      if (!vals.length) return '';
+      const unique = Array.from(new Set(vals));
       return unique.length === 1 ? unique[0] : '';
     }
 
@@ -462,11 +436,9 @@
     function openPreviewModal(src, filename, isBatch = false) {
       if (!isBatch && activeModalBlobUrl && activeModalBlobUrl !== src) {
         URL.revokeObjectURL(activeModalBlobUrl);
-        activeModalBlobUrl = "";
+        activeModalBlobUrl = '';
       }
-      if (!isBatch && src.startsWith('blob:')) {
-        activeModalBlobUrl = src;
-      }
+      if (!isBatch && src.startsWith('blob:')) activeModalBlobUrl = src;
 
       const modal = document.getElementById('previewModal');
       const img = document.getElementById('modalImg');
@@ -487,7 +459,6 @@
       } else {
         nav.classList.remove('show');
       }
-
       modal.classList.add('show');
     }
 
@@ -500,12 +471,8 @@
 
     function closePreviewModal() {
       document.getElementById('previewModal').classList.remove('show');
-      const img = document.getElementById('modalImg');
-      img.removeAttribute('src');
-      if (activeModalBlobUrl) {
-        URL.revokeObjectURL(activeModalBlobUrl);
-        activeModalBlobUrl = "";
-      }
+      document.getElementById('modalImg').removeAttribute('src');
+      if (activeModalBlobUrl) { URL.revokeObjectURL(activeModalBlobUrl); activeModalBlobUrl = ''; }
     }
 
     async function fetchFromBackend() {
@@ -515,12 +482,7 @@
 
       status.innerText = '載入中...';
       try {
-        const { data: group, error: gErr } = await db
-          .from('groups')
-          .select('*')
-          .eq('id', id)
-          .single();
-
+        const { data: group, error: gErr } = await db.from('groups').select('*').eq('id', id).single();
         if (gErr || !group) throw new Error('找不到該團務 ID');
 
         const groupName = group['團務名稱'] || group.name || '';
@@ -529,46 +491,23 @@
 
         document.getElementById('groupTitle').value = groupName;
         if (cover) {
-          uploadedCoverDataUrl = "";
+          uploadedCoverDataUrl = '';
           document.getElementById('coverUrl').value = cover;
         }
         document.getElementById('metaLine').value = deadline ? `收單時間：${deadline}` : '';
 
-        let { data: items, error: pErr } = await db
-          .from('products')
-          .select('*')
-          .eq('group_id', id);
-
+        let { data: items, error: pErr } = await db.from('products').select('*').eq('group_id', id);
         if (pErr || !items || items.length === 0) {
-          const res = await db
-            .from('products')
-            .select('*')
-            .eq('團務名稱', groupName);
+          const res = await db.from('products').select('*').eq('團務名稱', groupName);
           items = res.data || [];
         }
 
         const lines = (items || []).map(it => {
-          const category = (
-            it['商品分類'] ||
-            it['分類'] ||
-            it['類別'] ||
-            it.category ||
-            it.type ||
-            '其他'
-          ).replace(/[\r\n]+/g, ' ').replace(/,/g, '，');
+          const category = (it['商品分類'] || it['分類'] || it['類別'] || it.category || it.type || '其他').replace(/[\r\n]+/g, ' ').replace(/,/g, '，');
           const name = (it['品名'] || it['商品名稱'] || it.name || '商品').replace(/,/g, '，');
           const price = it['價格'] || it['單價'] || it.price || '';
           const img = it['圖片網址'] || it['圖片'] || it.image_url || it.image || '';
-          const desc = (
-            it['商品說明'] ||
-            it['說明'] ||
-            it['描述'] ||
-            it['規格'] ||
-            it.description ||
-            it.desc ||
-            it.note ||
-            ''
-          ).replace(/[\r\n]+/g, ' ').replace(/,/g, '，');
+          const desc = (it['商品說明'] || it['說明'] || it['描述'] || it['規格'] || it.description || it.desc || it.note || '').replace(/[\r\n]+/g, ' ').replace(/,/g, '，');
           const priceText = String(price).startsWith('$') || String(price).includes('NT') ? price : `$${price}`;
           return `${category}, ${name}, ${priceText}, ${img}, ${desc}`;
         });
@@ -602,54 +541,33 @@
         const img = parts[3] || '';
         const desc = parts.length > 4 ? parts.slice(4).join(', ').trim() : '';
 
-        if (!map.has(category)) {
-          map.set(category, { category, items: [] });
-        }
+        if (!map.has(category)) map.set(category, { category, items: [] });
         map.get(category).items.push({ name, price, img, desc });
       });
 
-      const pages = [];
-      for (const grp of map.values()) {
+      return Array.from(map.values()).map(grp => {
         const { isShared, sharedImg } = detectSharedImageGroup(grp.items);
-        if (isShared) {
-          pages.push({
-            category: grp.category,
-            label: grp.category,
-            totalCount: grp.items.length,
-            isShared: true,
-            sharedImg,
-            uniformPrice: getUniformPrice(grp.items),
-            uniformDesc: getUniformDesc(grp.items),
-            items: grp.items
-          });
-        } else {
-          const pageSize = 8;
-          const totalPages = Math.ceil(grp.items.length / pageSize);
-          for (let p = 0; p < totalPages; p++) {
-            const slice = grp.items.slice(p * pageSize, (p + 1) * pageSize);
-            const label = totalPages > 1 ? `${grp.category} (${p + 1}/${totalPages})` : grp.category;
-            pages.push({
-              category: grp.category,
-              label,
-              totalCount: grp.items.length,
-              isShared: false,
-              sharedImg: '',
-              uniformPrice: getUniformPrice(slice),
-              uniformDesc: getUniformDesc(slice),
-              items: slice
-            });
-          }
-        }
-      }
-      return pages;
+        return {
+          category: grp.category,
+          items: grp.items,
+          isShared,
+          sharedImg,
+          uniformPrice: getUniformValue(grp.items, i => normalizePrice(i.price)),
+          uniformDesc: getUniformValue(grp.items, i => normalizeDesc(i.desc))
+        };
+      });
     }
 
     function getGridLayout(count) {
-      if (count <= 1) return { cols: 1, rows: 1 };
-      if (count === 2) return { cols: 2, rows: 1 };
-      if (count <= 4) return { cols: 2, rows: 2 };
-      if (count <= 6) return { cols: 3, rows: 2 };
-      return { cols: 4, rows: 2 };
+      const cols = Math.max(1, Math.ceil(Math.sqrt(count * 1.15)));
+      const rows = Math.max(1, Math.ceil(count / cols));
+      return {
+        cols,
+        rows,
+        nameSize: count <= 4 ? 26 : count <= 8 ? 22 : count <= 12 ? 19 : 16,
+        priceSize: count <= 4 ? 30 : count <= 8 ? 26 : count <= 12 ? 21 : 17,
+        descSize: count <= 4 ? 19 : count <= 8 ? 16 : 14
+      };
     }
 
     function render() {
@@ -669,9 +587,7 @@
       const coverImg = document.getElementById('cCoverImg');
       if (coverUrl) {
         coverImg.style.display = 'block';
-        if (coverImg.src !== coverUrl) {
-          coverImg.src = coverUrl;
-        }
+        if (coverImg.src !== coverUrl) coverImg.src = coverUrl;
       } else {
         coverImg.removeAttribute('src');
         coverImg.style.display = 'none';
@@ -683,7 +599,7 @@
       const grid = document.getElementById('catCardsGrid');
       grid.innerHTML = currentGroups.map((grp, idx) => {
         const cardId = `catCard_${idx}`;
-        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.label)}`;
+        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
 
         let bodyHtml = '';
         if (grp.isShared) {
@@ -691,7 +607,7 @@
             <div class="shared-body">
               <div class="shared-hero">
                 ${grp.sharedImg
-                  ? `<img src="${escapeHtml(grp.sharedImg)}" alt="${escapeHtml(grp.label)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                  ? `<img src="${escapeHtml(grp.sharedImg)}" alt="${escapeHtml(grp.category)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
                   : `<span class="img-fallback">無圖片</span>`}
               </div>
               ${grp.uniformPrice ? `
@@ -711,7 +627,7 @@
             </div>
           `;
         } else {
-          const { cols, rows } = getGridLayout(grp.items.length);
+          const { cols, rows, nameSize, priceSize, descSize } = getGridLayout(grp.items.length || 1);
           bodyHtml = `
             <div class="cat-grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);">
               ${grp.items.map(it => {
@@ -723,9 +639,9 @@
                         ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
                         : `<span class="img-fallback">無圖片</span>`}
                     </div>
-                    <div class="cat-item-name">${escapeHtml(it.name)}</div>
-                    ${!grp.uniformPrice && it.price ? `<div class="cat-item-price">${escapeHtml(it.price)}</div>` : ''}
-                    ${!grp.uniformDesc && it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
+                    <div class="cat-item-name" style="font-size:${nameSize}px;">${escapeHtml(it.name)}</div>
+                    ${!grp.uniformPrice && it.price ? `<div class="cat-item-price" style="font-size:${priceSize}px;">${escapeHtml(it.price)}</div>` : ''}
+                    ${!grp.uniformDesc && it.desc ? `<div class="cat-item-desc" style="font-size:${descSize}px;">${escapeHtml(it.desc)}</div>` : ''}
                   </div>
                 `;
               }).join('')}
@@ -736,7 +652,7 @@
         return `
           <div class="card-slot">
             <div class="card-slot-bar">
-              <span>#${idx + 1} ${escapeHtml(grp.label)}（${grp.items.length} 款）</span>
+              <span>#${idx + 1} ${escapeHtml(grp.category)}（${grp.items.length} 款）</span>
               <button class="btn secondary sm" data-card-id="${cardId}" data-suffix="${escapeHtml(fileSuffix)}">下載此張</button>
             </div>
             <div class="canvas-scaler">
@@ -750,12 +666,10 @@
                 </div>
                 <div class="cat-banner">
                   <div class="cat-banner-left">
-                    <span class="cat-name">${escapeHtml(grp.label)}</span>
-                    <span class="cat-count">共 ${grp.totalCount} 款</span>
+                    <span class="cat-name">${escapeHtml(grp.category)}</span>
+                    <span class="cat-count">共 ${grp.items.length} 款</span>
                   </div>
-                  ${!grp.isShared && grp.uniformPrice
-                    ? `<span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>`
-                    : ''}
+                  ${!grp.isShared && grp.uniformPrice ? `<span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>` : ''}
                 </div>
                 ${grp.uniformDesc ? `<div class="cat-shared-desc">${escapeHtml(grp.uniformDesc)}</div>` : ''}
                 ${bodyHtml}
@@ -769,32 +683,20 @@
     document.getElementById('catCardsGrid').addEventListener('click', (event) => {
       const btn = event.target.closest('button[data-card-id]');
       if (!btn) return;
-      const cardId = btn.getAttribute('data-card-id');
-      const suffix = btn.getAttribute('data-suffix') || 'category';
-      downloadCard(cardId, suffix);
+      downloadCard(btn.getAttribute('data-card-id'), btn.getAttribute('data-suffix') || 'category');
     });
 
     async function tryFetchBlobUrl(url) {
       if (!url || url.startsWith('data:') || url.startsWith('blob:')) return null;
-
       const encoded = encodeURIComponent(url);
-      const candidates = [
-        url,
-        `https://wsrv.nl/?url=${encoded}&output=jpg&q=92`,
-        `https://images.weserv.nl/?url=${encoded}&output=jpg&q=92`
-      ];
-
+      const candidates = [url, `https://wsrv.nl/?url=${encoded}&output=jpg&q=92`, `https://images.weserv.nl/?url=${encoded}&output=jpg&q=92`];
       for (const target of candidates) {
         try {
           const res = await fetch(target, { mode: 'cors', cache: 'no-store' });
           if (!res.ok) continue;
           const blob = await res.blob();
-          if (blob.size > 0 && blob.type.startsWith('image/')) {
-            return URL.createObjectURL(blob);
-          }
-        } catch {
-          // 換下一個備援代理
-        }
+          if (blob.size > 0 && blob.type.startsWith('image/')) return URL.createObjectURL(blob);
+        } catch {}
       }
       return null;
     }
@@ -802,7 +704,6 @@
     async function renderCardToUrl(id) {
       const el = document.getElementById(id);
       if (!el) throw new Error(`找不到 ${id}`);
-
       const scale = getExportScale();
       const clone = el.cloneNode(true);
       clone.style.transform = 'none';
@@ -819,16 +720,9 @@
         await Promise.all(imgs.map(async (img) => {
           const src = img.getAttribute('src');
           if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
-
           const blobUrl = await tryFetchBlobUrl(src);
-          if (blobUrl) {
-            tempUrls.push(blobUrl);
-            img.src = blobUrl;
-          } else {
-            blockedImgCount++;
-            console.warn('代理無法取得圖片（可能 Drive 權限或代理封鎖）:', src);
-          }
-
+          if (blobUrl) { tempUrls.push(blobUrl); img.src = blobUrl; }
+          else blockedImgCount++;
           if (!img.complete) {
             await new Promise((r) => {
               const t = setTimeout(r, 4000);
@@ -838,18 +732,12 @@
           }
         }));
 
-        const canvas = await html2canvas(clone, {
-          scale,
-          useCORS: true,
-          imageTimeout: 8000,
-          backgroundColor: '#121216'
-        });
-
+        const canvas = await html2canvas(clone, { scale, useCORS: true, imageTimeout: 8000, backgroundColor: '#121216' });
         try {
           return { url: canvas.toDataURL('image/png'), blockedImgCount };
         } catch {
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-          if (!blob) throw new Error('畫布被圖片跨域（CORS）污染，無法匯出');
+          if (!blob) throw new Error('畫布被圖片跨域（CORS）污染');
           return { url: URL.createObjectURL(blob), blockedImgCount };
         }
       } finally {
@@ -861,35 +749,18 @@
     async function downloadCard(id, suffix) {
       if (isExporting) return;
       isExporting = true;
-
       const status = document.getElementById('fetchStatus');
       const scale = getExportScale();
       const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
 
       resetProgressLog();
-      openProgressModal({
-        title: '單張匯出進度',
-        current: 0,
-        total: 1,
-        label: `正在以 ${scale}x 產生 ${filename}...`,
-        allowClose: false,
-        showViewBtn: false
-      });
+      openProgressModal({ title: '單張匯出進度', current: 0, total: 1, label: `正在以 ${scale}x 產生 ${filename}...` });
       if (status) status.innerText = `正在以 ${scale}x 產生 ${filename}...`;
 
       try {
         const { url: exportUrl, blockedImgCount } = await renderCardToUrl(id);
         const doneAt = formatExportTimestamp();
-
-        updateProgressModal({
-          current: 1,
-          total: 1,
-          label: `完成於 ${doneAt}${blockedImgCount ? `（${blockedImgCount} 張圖未讀取）` : ''}`,
-          logLine: `[${doneAt}] ✅ ${filename}`,
-          allowClose: true,
-          showViewBtn: false
-        });
-
+        updateProgressModal({ current: 1, total: 1, label: `完成於 ${doneAt}`, logLine: `[${doneAt}] ✅ ${filename}`, allowClose: true });
         document.getElementById('progressModal').classList.remove('show');
         openPreviewModal(exportUrl, filename, false);
 
@@ -902,25 +773,16 @@
           link.click();
           link.remove();
         }
-
         if (status) {
-          status.innerText = blockedImgCount > 0
-            ? `⚠️ 已產生 ${filename}（完成於 ${doneAt}，但有 ${blockedImgCount} 張圖片無法透過代理讀取）`
-            : `✅ 已產生 ${filename}（完成於 ${doneAt}，可直接在預覽視窗長按存圖）`;
+          status.innerText = blockedImgCount
+            ? `⚠️ 已產生 ${filename}（完成於 ${doneAt}，${blockedImgCount} 張圖未讀取）`
+            : `✅ 已產生 ${filename}（完成於 ${doneAt}）`;
         }
       } catch (err) {
-        console.error('downloadCard error:', err);
         const failAt = formatExportTimestamp();
-        updateProgressModal({
-          current: 0,
-          total: 1,
-          label: `匯出失敗（${failAt}）`,
-          logLine: `[${failAt}] ❌ ${err && err.message ? err.message : '匯出失敗'}`,
-          allowClose: true,
-          showViewBtn: false
-        });
-        if (status) status.innerText = `❌ ${err && err.message ? err.message : '匯出失敗'}（${failAt}）`;
-        alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或瀏覽器阻擋'}`);
+        updateProgressModal({ current: 0, total: 1, label: `匯出失敗（${failAt}）`, logLine: `[${failAt}] ❌ ${err.message || '匯出失敗'}`, allowClose: true });
+        if (status) status.innerText = `❌ ${err.message || '匯出失敗'}（${failAt}）`;
+        alert(`匯出 PNG 失敗：${err.message || '跨域限制或瀏覽器阻擋'}`);
       } finally {
         isExporting = false;
       }
@@ -928,10 +790,7 @@
 
     async function downloadAllCategories() {
       if (isExporting) return;
-      if (!currentGroups.length) {
-        alert('目前沒有分類可下載');
-        return;
-      }
+      if (!currentGroups.length) { alert('目前沒有分類可下載'); return; }
 
       isExporting = true;
       const status = document.getElementById('fetchStatus');
@@ -939,49 +798,34 @@
       const total = currentGroups.length;
       const isMobile = /Line|FBAN|FBAV|Instagram|iPhone|iPad|Android/i.test(navigator.userAgent);
 
-      batchResults.forEach((item) => {
-        if (item.url && item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
-      });
+      batchResults.forEach((item) => { if (item.url && item.url.startsWith('blob:')) URL.revokeObjectURL(item.url); });
       batchResults = [];
       let failCount = 0;
       let totalBlocked = 0;
 
       resetProgressLog();
-      openProgressModal({
-        title: '批次匯出進度',
-        current: 0,
-        total,
-        label: `準備以 ${scale}x 匯出 ${total} 張分類圖...`,
-        allowClose: false,
-        showViewBtn: false
-      });
+      openProgressModal({ title: '批次匯出進度', current: 0, total, label: `準備以 ${scale}x 匯出 ${total} 張分類圖...` });
 
       try {
         for (let i = 0; i < total; i++) {
           const grp = currentGroups[i];
-          const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.label)}`;
+          const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
           const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
 
-          updateProgressModal({
-            current: i,
-            total,
-            label: `正在產生第 ${i + 1} / ${total} 張（${scale}x）：${grp.label}`
-          });
-          if (status) status.innerText = `批次產生中（${i + 1}/${total}，${scale}x）：${grp.label}`;
+          updateProgressModal({ current: i, total, label: `正在產生第 ${i + 1} / ${total} 張（${scale}x）：${grp.category}` });
+          if (status) status.innerText = `批次產生中（${i + 1}/${total}，${scale}x）：${grp.category}`;
 
           try {
             const { url, blockedImgCount } = await renderCardToUrl(`catCard_${i}`);
             const itemAt = formatExportTimestamp();
             totalBlocked += blockedImgCount;
             batchResults.push({ filename, url });
-
             updateProgressModal({
               current: i + 1,
               total,
               label: `已完成 ${i + 1} / ${total} 張（${itemAt}）`,
-              logLine: `[${itemAt}] ${blockedImgCount ? '⚠️' : '✅'} ${filename}${blockedImgCount ? `（${blockedImgCount} 張圖未讀取）` : ''}`
+              logLine: `[${itemAt}] ${blockedImgCount ? '⚠️' : '✅'} ${filename}`
             });
-
             if (!isMobile) {
               const link = document.createElement('a');
               link.href = url;
@@ -993,13 +837,7 @@
           } catch (err) {
             failCount++;
             const failAt = formatExportTimestamp();
-            console.error(`批次第 ${i + 1} 張失敗:`, err);
-            updateProgressModal({
-              current: i + 1,
-              total,
-              label: `第 ${i + 1} / ${total} 張失敗（${failAt}）`,
-              logLine: `[${failAt}] ❌ ${filename}`
-            });
+            updateProgressModal({ current: i + 1, total, label: `第 ${i + 1} / ${total} 張失敗（${failAt}）`, logLine: `[${failAt}] ❌ ${filename}` });
           }
           await new Promise((r) => setTimeout(r, 250));
         }
@@ -1007,7 +845,7 @@
         const doneAt = formatExportTimestamp();
         if (batchResults.length > 0) {
           batchIndex = 0;
-          const warnText = totalBlocked > 0 ? `，共 ${totalBlocked} 張商品圖未能讀取` : '';
+          const warnText = totalBlocked ? `，共 ${totalBlocked} 張圖未讀取` : '';
           updateProgressModal({
             current: total,
             total,
@@ -1015,18 +853,10 @@
             allowClose: true,
             showViewBtn: true
           });
-          if (status) {
-            status.innerText = `✅ 完成 ${batchResults.length}/${total} 張（完成於 ${doneAt}）${failCount ? `（${failCount} 張失敗）` : ''}${warnText}`;
-          }
+          if (status) status.innerText = `✅ 完成 ${batchResults.length}/${total} 張（完成於 ${doneAt}）${warnText}`;
         } else {
-          updateProgressModal({
-            current: total,
-            total,
-            label: `全數失敗（${doneAt}，多為 Drive CORS 限制）`,
-            allowClose: true,
-            showViewBtn: false
-          });
-          if (status) status.innerText = `❌ 全部分類圖匯出失敗（${doneAt}，多為 Drive CORS 限制）`;
+          updateProgressModal({ current: total, total, label: `全數失敗（${doneAt}）`, allowClose: true });
+          if (status) status.innerText = `❌ 全部分類圖匯出失敗（${doneAt}）`;
           alert('全部分類圖都無法匯出，請改用支援 CORS 的圖床或代理。');
         }
       } finally {
