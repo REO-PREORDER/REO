@@ -188,7 +188,7 @@
         if (gErr || !group) throw new Error('找不到該團務 ID');
 
         const groupName = group['團務名稱'] || group.name || '';
-        const cover = group['封面圖'] || group['圖片網址'] || group.cover_url || group.image || '';
+        const cover = group['封面圖'] || group['圖片'] || group.cover_url || group.image || '';
         const deadline = group['截單時間'] || group.deadline || '';
 
         document.getElementById('groupTitle').value = groupName;
