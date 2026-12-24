@@ -87,6 +87,10 @@
       background: #2563eb; color: #fff; font-size: 26px; font-weight: 900;
       padding: 6px 20px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
     }
+    .cat-shared-desc {
+      background: #151821; border-bottom: 1px solid #282e3f;
+      padding: 10px 38px; font-size: 20px; color: #cbd5e1; line-height: 1.4;
+    }
 
     .cat-grid {
       flex: 1; padding: 22px 30px 30px; display: grid; gap: 16px;
@@ -215,8 +219,8 @@
       <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 相同「商品分類」會自動合併成價目圖；價格全相同時只在頂部顯示一個單價。<br>
-        • 分類超過 8 款會自動分頁（1/2、2/2），保留完整商品說明不截斷。<br>
+        • 價格與商品說明若全相同，會自動合併顯示在頂部，不重複印在每格。<br>
+        • 分類超過 8 款會自動分頁（1/2、2/2），保留完整說明不截斷。<br>
         • 若多數品項共用同一張集合圖，會自動切換為「海報主視覺＋膠囊角色牆」。
       </div>
 
@@ -400,6 +404,17 @@
       const prices = (items || []).map(i => normalizePrice(i.price)).filter(Boolean);
       if (!prices.length) return '';
       const unique = Array.from(new Set(prices));
+      return unique.length === 1 ? unique[0] : '';
+    }
+
+    function normalizeDesc(desc) {
+      return String(desc || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function getUniformDesc(items) {
+      const descs = (items || []).map(i => normalizeDesc(i.desc)).filter(Boolean);
+      if (!descs.length) return '';
+      const unique = Array.from(new Set(descs));
       return unique.length === 1 ? unique[0] : '';
     }
 
@@ -604,6 +619,7 @@
             isShared: true,
             sharedImg,
             uniformPrice: getUniformPrice(grp.items),
+            uniformDesc: getUniformDesc(grp.items),
             items: grp.items
           });
         } else {
@@ -619,6 +635,7 @@
               isShared: false,
               sharedImg: '',
               uniformPrice: getUniformPrice(slice),
+              uniformDesc: getUniformDesc(slice),
               items: slice
             });
           }
@@ -708,7 +725,7 @@
                     </div>
                     <div class="cat-item-name">${escapeHtml(it.name)}</div>
                     ${!grp.uniformPrice && it.price ? `<div class="cat-item-price">${escapeHtml(it.price)}</div>` : ''}
-                    ${it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
+                    ${!grp.uniformDesc && it.desc ? `<div class="cat-item-desc">${escapeHtml(it.desc)}</div>` : ''}
                   </div>
                 `;
               }).join('')}
@@ -740,6 +757,7 @@
                     ? `<span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>`
                     : ''}
                 </div>
+                ${grp.uniformDesc ? `<div class="cat-shared-desc">${escapeHtml(grp.uniformDesc)}</div>` : ''}
                 ${bodyHtml}
               </div>
             </div>
