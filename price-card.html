@@ -505,7 +505,7 @@
     }
 
     function escapeHtml(str) {
-      return String(str)
+      return String(str ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -578,6 +578,11 @@
           document.getElementById('coverUrl').value = cover;
         }
         document.getElementById('metaLine').value = deadline ? `截單時間：${deadline}` : '';
+
+        const noteInput = document.getElementById('groupNoteInput');
+        if (noteInput) {
+          noteInput.value = group['團務備註'] || group['備註'] || group.note || '';
+        }
 
         let { data: items, error: pErr } = await db.from('products').select('*').eq('group_id', id);
         if (pErr || !items || items.length === 0) {
@@ -689,35 +694,24 @@
         coverImg.style.display = 'none';
       }
 
-      currentGroups = parseAndGroupByCategory();
-      document.getElementById('catsCountTitle').innerText = `分類價目圖（${currentGroups.length} 張）`;
-const groupNote = document.getElementById('groupNoteInput')?.value.trim() || '';
-  const cNote = document.getElementById('cNote');
-  if (cNote) {
-    cNote.innerText = groupNote;
-    cNote.style.display = groupNote ? 'block' : 'none';
-  }
+      const groupNote = document.getElementById('groupNoteInput')?.value.trim() || '';
+      const cNote = document.getElementById('cNote');
+      if (cNote) {
+        cNote.innerText = groupNote;
+        cNote.style.display = groupNote ? 'block' : 'none';
+      }
       const noteHtml = groupNote
         ? `<div class="group-note-bar">${escapeHtml(groupNote)}</div>`
         : '';
+
+      currentGroups = parseAndGroupByCategory();
+      document.getElementById('catsCountTitle').innerText = `分類價目圖（${currentGroups.length} 張）`;
 
       const grid = document.getElementById('catCardsGrid');
       grid.innerHTML = currentGroups.map((grp, idx) => {
         const cardId = `catCard_${idx}`;
         const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
-        const uniformDescHtml = grp.uniformDesc
-          ? `<div class="cat-shared-desc">${escapeHtml(grp.uniformDesc)}</div>`
-          : '';
 
-        return `
-          <div class="card${light ? ' light-mode' : ''}" id="${cardId}">
-            <div class="cat-banner">...</div>
-            ${noteHtml}
-            ${uniformDescHtml}
-            <!-- 其餘卡片內容 -->
-          </div>
-        `;
-      }).join('');
         let bodyHtml = '';
         if (grp.isShared) {
           bodyHtml = `
@@ -789,6 +783,7 @@ const groupNote = document.getElementById('groupNoteInput')?.value.trim() || '';
                   </div>
                   ${!grp.isShared && grp.uniformPrice ? `<span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>` : ''}
                 </div>
+                ${noteHtml}
                 ${grp.uniformDesc ? `<div class="cat-shared-desc">${escapeHtml(grp.uniformDesc)}</div>` : ''}
                 ${bodyHtml}
               </div>
