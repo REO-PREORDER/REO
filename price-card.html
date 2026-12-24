@@ -162,7 +162,7 @@
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
         • 相同「商品分類」會自動合併成同一張 1080×1080 價目圖。<br>
-        • 匯出時會自動透過 wsrv.nl 代理轉換 Drive 縮圖以突破跨域限制。
+        • 匯出時會自動透過 wsrv.nl／images.weserv.nl 代理轉換 Drive 縮圖以突破跨域限制。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
@@ -510,18 +510,24 @@
 
     async function tryFetchBlobUrl(url) {
       if (!url || url.startsWith('data:') || url.startsWith('blob:')) return null;
+
+      const encoded = encodeURIComponent(url);
       const candidates = [
         url,
-        `https://wsrv.nl/?url=${encodeURIComponent(url)}`
+        `https://wsrv.nl/?url=${encoded}&output=jpg&q=90`,
+        `https://images.weserv.nl/?url=${encoded}&output=jpg&q=90`
       ];
+
       for (const target of candidates) {
         try {
-          const res = await fetch(target, { mode: 'cors' });
+          const res = await fetch(target, { mode: 'cors', cache: 'no-store' });
           if (!res.ok) continue;
           const blob = await res.blob();
-          if (blob.size > 0) return URL.createObjectURL(blob);
+          if (blob.size > 0 && blob.type.startsWith('image/')) {
+            return URL.createObjectURL(blob);
+          }
         } catch {
-          // 換下一個備援網址
+          // 換下一個備援代理
         }
       }
       return null;
@@ -539,19 +545,26 @@
       document.body.appendChild(clone);
 
       const tempUrls = [];
+      let blockedImgCount = 0;
+
       try {
         const imgs = Array.from(clone.querySelectorAll('img'));
         await Promise.all(imgs.map(async (img) => {
           const src = img.getAttribute('src');
-          if (!src) return;
+          if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
+
           const blobUrl = await tryFetchBlobUrl(src);
           if (blobUrl) {
             tempUrls.push(blobUrl);
             img.src = blobUrl;
+          } else {
+            blockedImgCount++;
+            console.warn('代理無法取得圖片（可能 Drive 權限或代理封鎖）:', src);
           }
+
           if (!img.complete) {
             await new Promise((r) => {
-              const t = setTimeout(r, 3000);
+              const t = setTimeout(r, 4000);
               img.onload = () => { clearTimeout(t); r(); };
               img.onerror = () => { clearTimeout(t); r(); };
             });
@@ -561,15 +574,16 @@
         const canvas = await html2canvas(clone, {
           scale: 1,
           useCORS: true,
+          imageTimeout: 8000,
           backgroundColor: '#121216'
         });
 
         try {
-          return canvas.toDataURL('image/png');
+          return { url: canvas.toDataURL('image/png'), blockedImgCount };
         } catch {
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
           if (!blob) throw new Error('畫布被圖片跨域（CORS）污染，無法匯出');
-          return URL.createObjectURL(blob);
+          return { url: URL.createObjectURL(blob), blockedImgCount };
         }
       } finally {
         tempUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -583,7 +597,7 @@
       if (status) status.innerText = `正在產生 ${filename}...`;
 
       try {
-        const exportUrl = await renderCardToUrl(id);
+        const { url: exportUrl, blockedImgCount } = await renderCardToUrl(id);
         openPreviewModal(exportUrl, filename, false);
 
         const isInApp = /Line|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
@@ -596,7 +610,11 @@
           link.remove();
         }
 
-        if (status) status.innerText = `✅ 已產生 ${filename}（可直接在預覽視窗長按存圖）`;
+        if (status) {
+          status.innerText = blockedImgCount > 0
+            ? `⚠️ 已產生 ${filename}，但有 ${blockedImgCount} 張圖片無法透過代理讀取`
+            : `✅ 已產生 ${filename}（可直接在預覽視窗長按存圖）`;
+        }
       } catch (err) {
         console.error('downloadCard error:', err);
         if (status) status.innerText = `❌ ${err && err.message ? err.message : '匯出失敗'}`;
@@ -615,12 +633,12 @@
       const status = document.getElementById('fetchStatus');
       const isMobile = /Line|FBAN|FBAV|Instagram|iPhone|iPad|Android/i.test(navigator.userAgent);
 
-      // 清理舊的批次 blob URL
       batchResults.forEach((item) => {
         if (item.url && item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
       });
       batchResults = [];
       let failCount = 0;
+      let totalBlocked = 0;
 
       try {
         for (let i = 0; i < currentGroups.length; i++) {
@@ -630,7 +648,8 @@
           if (status) status.innerText = `批次產生中（${i + 1}/${currentGroups.length}）：${grp.category}`;
 
           try {
-            const url = await renderCardToUrl(`catCard_${i}`);
+            const { url, blockedImgCount } = await renderCardToUrl(`catCard_${i}`);
+            totalBlocked += blockedImgCount;
             batchResults.push({ filename, url });
 
             if (!isMobile) {
@@ -651,7 +670,8 @@
         if (batchResults.length > 0) {
           batchIndex = 0;
           if (status) {
-            status.innerText = `✅ 完成 ${batchResults.length}/${currentGroups.length} 張${failCount ? `（${failCount} 張失敗）` : ''}，已開啟可長按預覽`;
+            const warnText = totalBlocked > 0 ? `，共 ${totalBlocked} 張商品圖未能讀取` : '';
+            status.innerText = `✅ 完成 ${batchResults.length}/${currentGroups.length} 張${failCount ? `（${failCount} 張失敗）` : ''}${warnText}`;
           }
           openPreviewModal(batchResults[0].url, batchResults[0].filename, true);
         } else {
