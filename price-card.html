@@ -26,10 +26,12 @@
       border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px;
       background: #2563eb; color: #fff;
     }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn.inline { width: auto; margin-top: 4px; padding: 8px 14px; white-space: nowrap; }
     .btn.secondary { background: #059669; }
     .btn.purple { background: #7c3aed; }
     .btn.amber { background: #d97706; }
+    .btn.gray { background: #3f3f46; }
     .btn.sm { width: auto; margin-top: 0; padding: 6px 12px; font-size: 12px; }
     .status { font-size: 12px; margin-top: 6px; color: #fbbf24; min-height: 18px; word-break: break-word; }
     .hint { font-size: 11px; color: #a1a1aa; margin-top: 6px; line-height: 1.5; }
@@ -114,8 +116,12 @@
       border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
     }
     .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .modal-title { font-size: 14px; font-weight: 700; color: #f4f4f5; }
-    .modal-img { width: 100%; max-height: 65vh; object-fit: contain; border-radius: 8px; background: #121216; }
+    .modal-title { font-size: 14px; font-weight: 700; color: #f4f4f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .modal-img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 8px; background: #121216; }
+    .modal-nav { display: none; gap: 10px; align-items: center; justify-content: space-between; }
+    .modal-nav.show { display: flex; }
+    .modal-nav .btn { margin-top: 0; flex: 1; }
+    .modal-counter { font-size: 13px; color: #93c5fd; font-weight: 700; white-space: nowrap; min-width: 64px; text-align: center; }
     .modal-tip { font-size: 12px; color: #a1a1aa; line-height: 1.45; }
   </style>
 </head>
@@ -156,12 +162,12 @@
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
         • 相同「商品分類」會自動合併成同一張 1080×1080 價目圖。<br>
-        • 若 Drive 圖片匯出被擋 CORS，建議改用有開 CORS 的圖床或本機選檔覆蓋封面。
+        • 匯出時會自動透過 wsrv.nl 代理轉換 Drive 縮圖以突破跨域限制。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
       <button class="btn secondary" onclick="downloadCard('coverCard', '00_cover')">⬇️ 下載封面圖 (PNG)</button>
-      <button class="btn amber" onclick="downloadAllCategories()">⬇️ 一鍵下載全部分類圖 (PNG)</button>
+      <button class="btn amber" onclick="downloadAllCategories()">⬇️ 一鍵產生全部分類圖</button>
     </div>
 
     <div class="preview-col">
@@ -195,23 +201,28 @@
       <div>
         <div class="section-bar">
           <span class="section-title" id="catsCountTitle">分類價目圖（0 張）</span>
-          <button class="btn amber sm" onclick="downloadAllCategories()">全部下載</button>
+          <button class="btn amber sm" onclick="downloadAllCategories()">全部產生</button>
         </div>
         <div class="cards-grid" id="catCardsGrid"></div>
       </div>
     </div>
   </div>
 
-  <!-- 手機內建瀏覽器／長按存圖備援 -->
+  <!-- 手機內建瀏覽器／批次長按存圖 Modal -->
   <div class="modal-backdrop" id="previewModal" onclick="if(event.target===this) closePreviewModal()">
     <div class="modal-card">
       <div class="modal-head">
         <span class="modal-title" id="modalTitle">圖片預覽</span>
-        <button class="btn sm" style="background:#3f3f46;" onclick="closePreviewModal()">關閉</button>
+        <button class="btn sm gray" onclick="closePreviewModal()">關閉</button>
       </div>
       <img class="modal-img" id="modalImg" src="" alt="匯出預覽" />
-      <div class="modal-tip">請直接長按上方圖片選擇「儲存影像」，或點下方在新分頁開啟。</div>
-      <a class="btn secondary" id="modalOpenLink" href="#" target="_blank" rel="noopener" style="text-align:center; text-decoration:none; margin-top:0;">在新分頁開啟圖片</a>
+      <div class="modal-nav" id="modalNav">
+        <button class="btn gray sm" id="modalPrevBtn" onclick="stepBatchModal(-1)">⬅️ 上一張</button>
+        <span class="modal-counter" id="modalCounter">1 / 1</span>
+        <button class="btn purple sm" id="modalNextBtn" onclick="stepBatchModal(1)">下一張 ➡️</button>
+      </div>
+      <div class="modal-tip">請直接長按上方圖片選擇「儲存到照片」，再點「下一張」繼續儲存。</div>
+      <a class="btn secondary" id="modalOpenLink" href="#" target="_blank" rel="noopener" style="text-align:center; text-decoration:none; margin-top:0;">在新分頁開啟目前圖片</a>
     </div>
   </div>
 
@@ -224,6 +235,8 @@
     let currentGroups = [];
     let isExporting = false;
     let activeModalBlobUrl = "";
+    let batchResults = [];
+    let batchIndex = 0;
 
     function toDirectImgUrl(url) {
       if (!url) return '';
@@ -247,12 +260,12 @@
       return String(str || 'category').replace(/[\\/:*?"<>|]/g, '_').trim();
     }
 
-    function openPreviewModal(src, filename) {
-      if (activeModalBlobUrl && activeModalBlobUrl !== src) {
+    function openPreviewModal(src, filename, isBatch = false) {
+      if (!isBatch && activeModalBlobUrl && activeModalBlobUrl !== src) {
         URL.revokeObjectURL(activeModalBlobUrl);
         activeModalBlobUrl = "";
       }
-      if (src.startsWith('blob:')) {
+      if (!isBatch && src.startsWith('blob:')) {
         activeModalBlobUrl = src;
       }
 
@@ -260,12 +273,30 @@
       const img = document.getElementById('modalImg');
       const title = document.getElementById('modalTitle');
       const link = document.getElementById('modalOpenLink');
+      const nav = document.getElementById('modalNav');
+      const counter = document.getElementById('modalCounter');
+
       title.innerText = filename;
       img.removeAttribute('src');
       img.src = src;
       link.href = src;
       link.download = filename;
+
+      if (isBatch && batchResults.length > 1) {
+        nav.classList.add('show');
+        counter.innerText = `${batchIndex + 1} / ${batchResults.length}`;
+      } else {
+        nav.classList.remove('show');
+      }
+
       modal.classList.add('show');
+    }
+
+    function stepBatchModal(delta) {
+      if (!batchResults.length) return;
+      batchIndex = (batchIndex + delta + batchResults.length) % batchResults.length;
+      const item = batchResults[batchIndex];
+      openPreviewModal(item.url, item.filename, true);
     }
 
     function closePreviewModal() {
@@ -429,7 +460,7 @@
           <div class="card-slot">
             <div class="card-slot-bar">
               <span>#${idx + 1} ${escapeHtml(grp.category)}（${grp.items.length} 款）</span>
-              <button class="btn secondary sm" onclick="downloadCard('${cardId}', '${escapeHtml(fileSuffix)}')">下載此張</button>
+              <button class="btn secondary sm" data-card-id="${cardId}" data-suffix="${escapeHtml(fileSuffix)}">下載此張</button>
             </div>
             <div class="canvas-scaler">
               <div class="card" id="${cardId}">
@@ -468,33 +499,37 @@
       }).join('');
     }
 
+    // 使用事件委派綁定「下載此張」，避免 inline onclick 字串斷裂
+    document.getElementById('catCardsGrid').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-card-id]');
+      if (!btn) return;
+      const cardId = btn.getAttribute('data-card-id');
+      const suffix = btn.getAttribute('data-suffix') || 'category';
+      downloadCard(cardId, suffix);
+    });
+
     async function tryFetchBlobUrl(url) {
-  if (!url || url.startsWith('data:') || url.startsWith('blob:')) return null;
-  const candidates = [
-    url,
-    // 如果原圖擋 CORS，改走 wsrv.nl 代理轉發（只用在匯出，不影響原本預覽）
-    `https://wsrv.nl/?url=${encodeURIComponent(url)}`
-  ];
-  for (const target of candidates) {
-    try {
-      const res = await fetch(target, { mode: 'cors' });
-      if (!res.ok) continue;
-      const blob = await res.blob();
-      if (blob.size > 0) return URL.createObjectURL(blob);
-    } catch {
-      // 換下一個 candidate
+      if (!url || url.startsWith('data:') || url.startsWith('blob:')) return null;
+      const candidates = [
+        url,
+        `https://wsrv.nl/?url=${encodeURIComponent(url)}`
+      ];
+      for (const target of candidates) {
+        try {
+          const res = await fetch(target, { mode: 'cors' });
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (blob.size > 0) return URL.createObjectURL(blob);
+        } catch {
+          // 換下一個備援網址
+        }
+      }
+      return null;
     }
-  }
-  return null;
-}
 
-    async function downloadCard(id, suffix, options = {}) {
+    async function renderCardToUrl(id) {
       const el = document.getElementById(id);
-      const status = document.getElementById('fetchStatus');
-      if (!el) return;
-
-      const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
-      if (status) status.innerText = `正在產生 ${filename}...`;
+      if (!el) throw new Error(`找不到 ${id}`);
 
       const clone = el.cloneNode(true);
       clone.style.transform = 'none';
@@ -504,8 +539,6 @@
       document.body.appendChild(clone);
 
       const tempUrls = [];
-      let keepModalUrl = false;
-
       try {
         const imgs = Array.from(clone.querySelectorAll('img'));
         await Promise.all(imgs.map(async (img) => {
@@ -517,7 +550,7 @@
             img.src = blobUrl;
           }
           if (!img.complete) {
-            await new Promise(r => {
+            await new Promise((r) => {
               const t = setTimeout(r, 3000);
               img.onload = () => { clearTimeout(t); r(); };
               img.onerror = () => { clearTimeout(t); r(); };
@@ -531,24 +564,29 @@
           backgroundColor: '#121216'
         });
 
-        let exportUrl = '';
         try {
-          exportUrl = canvas.toDataURL('image/png');
+          return canvas.toDataURL('image/png');
         } catch {
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-          if (!blob) {
-            throw new Error('畫布被圖片跨域（CORS）污染，無法產生可長按的 PNG');
-          }
-          exportUrl = URL.createObjectURL(blob);
-          tempUrls.push(exportUrl);
+          if (!blob) throw new Error('畫布被圖片跨域（CORS）污染，無法匯出');
+          return URL.createObjectURL(blob);
         }
+      } finally {
+        tempUrls.forEach((u) => URL.revokeObjectURL(u));
+        clone.remove();
+      }
+    }
+
+    async function downloadCard(id, suffix) {
+      const status = document.getElementById('fetchStatus');
+      const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
+      if (status) status.innerText = `正在產生 ${filename}...`;
+
+      try {
+        const exportUrl = await renderCardToUrl(id);
+        openPreviewModal(exportUrl, filename, false);
 
         const isInApp = /Line|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
-        if (!options.skipModal) {
-          keepModalUrl = exportUrl.startsWith('blob:');
-          openPreviewModal(exportUrl, filename);
-        }
-
         if (!isInApp) {
           const link = document.createElement('a');
           link.href = exportUrl;
@@ -558,28 +596,11 @@
           link.remove();
         }
 
-        if (status) {
-          status.innerText = options.skipModal
-            ? `✅ 已產生 ${filename}`
-            : `✅ 已產生 ${filename}（可直接在預覽視窗長按存圖）`;
-        }
-
-        if (!keepModalUrl) {
-          await new Promise(r => setTimeout(r, 1500));
-        }
+        if (status) status.innerText = `✅ 已產生 ${filename}（可直接在預覽視窗長按存圖）`;
       } catch (err) {
         console.error('downloadCard error:', err);
         if (status) status.innerText = `❌ ${err && err.message ? err.message : '匯出失敗'}`;
-        if (!options.silentAlert) {
-          alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或瀏覽器阻擋'}`);
-        }
-      } finally {
-        if (!keepModalUrl) {
-          tempUrls.forEach(u => URL.revokeObjectURL(u));
-        } else {
-          tempUrls.filter(u => u !== activeModalBlobUrl).forEach(u => URL.revokeObjectURL(u));
-        }
-        clone.remove();
+        alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或瀏覽器阻擋'}`);
       }
     }
 
@@ -592,15 +613,51 @@
 
       isExporting = true;
       const status = document.getElementById('fetchStatus');
+      const isMobile = /Line|FBAN|FBAV|Instagram|iPhone|iPad|Android/i.test(navigator.userAgent);
+
+      // 清理舊的批次 blob URL
+      batchResults.forEach((item) => {
+        if (item.url && item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
+      });
+      batchResults = [];
+      let failCount = 0;
+
       try {
         for (let i = 0; i < currentGroups.length; i++) {
           const grp = currentGroups[i];
           const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
-          if (status) status.innerText = `批次匯出中（${i + 1}/${currentGroups.length}）：${grp.category}`;
-          await downloadCard(`catCard_${i}`, suffix, { skipModal: true, silentAlert: true });
-          await new Promise(r => setTimeout(r, 400));
+          const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
+          if (status) status.innerText = `批次產生中（${i + 1}/${currentGroups.length}）：${grp.category}`;
+
+          try {
+            const url = await renderCardToUrl(`catCard_${i}`);
+            batchResults.push({ filename, url });
+
+            if (!isMobile) {
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = filename;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+            }
+          } catch (err) {
+            failCount++;
+            console.error(`批次第 ${i + 1} 張失敗:`, err);
+          }
+          await new Promise((r) => setTimeout(r, 250));
         }
-        if (status) status.innerText = `✅ 已完成 ${currentGroups.length} 張分類圖匯出流程`;
+
+        if (batchResults.length > 0) {
+          batchIndex = 0;
+          if (status) {
+            status.innerText = `✅ 完成 ${batchResults.length}/${currentGroups.length} 張${failCount ? `（${failCount} 張失敗）` : ''}，已開啟可長按預覽`;
+          }
+          openPreviewModal(batchResults[0].url, batchResults[0].filename, true);
+        } else {
+          if (status) status.innerText = '❌ 全部分類圖匯出失敗（多為 Drive CORS 限制）';
+          alert('全部分類圖都無法匯出，請改用支援 CORS 的圖床或代理。');
+        }
       } finally {
         isExporting = false;
       }
