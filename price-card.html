@@ -406,22 +406,40 @@
     }
 
     async function downloadCard(id, suffix) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const prevTransform = el.style.transform;
-      el.style.transform = 'none';
-      try {
-        const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#121216' });
-        const link = document.createElement('a');
-        link.download = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-      } catch (err) {
-        alert('匯出 PNG 失敗（多為 Google Drive 跨域限制），建議直接對單張預覽截圖或改用有開 CORS 的圖床。');
-      } finally {
-        el.style.transform = prevTransform;
+  const el = document.getElementById(id);
+  if (!el) return;
+  const prevTransform = el.style.transform;
+  el.style.transform = 'none';
+  try {
+    const canvas = await html2canvas(el, {
+      scale: 1,
+      useCORS: true,
+      backgroundColor: '#121216'
+    });
+
+    const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        alert('產生圖片失敗（可能受圖片跨域限制影響）');
+        return;
       }
-    }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }, 'image/png');
+  } catch (err) {
+    console.error(err);
+    alert(`匯出 PNG 失敗：${err && err.message ? err.message : '跨域限制或圖片無法讀取'}`);
+  } finally {
+    el.style.transform = prevTransform;
+  }
+}
 
     async function downloadAllCategories() {
       if (!currentGroups.length) {
