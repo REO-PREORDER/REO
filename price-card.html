@@ -75,6 +75,7 @@
       background: #f3f4f6; color: #4b5563; font-size: 22px; font-weight: 700;
       padding: 14px 34px; display: flex; justify-content: space-between;
     }
+    .img-fallback { color: #9ca3af; font-size: 20px; }
   </style>
 </head>
 <body>
@@ -113,7 +114,10 @@
 
       <label>品項清單（載入後可微調，格式：<code>品名, 價格, 圖片網址</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
-      <div class="hint">• 最多顯示前 10 項，會自動切換最適合的 2×2 / 3×2 / 3×3 / 4×3 網格。</div>
+      <div class="hint">
+        • 最多顯示前 10 項，會自動切換最適合的 2×2 / 3×2 / 3×3 / 4×3 網格。<br>
+        • Google Drive 連結會自動轉成縮圖直連，請確認檔案共用權限為「知道連結的任何人可檢視」。
+      </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
       <button class="btn secondary" onclick="downloadCard('coverCard', 'cover')">⬇️ 下載封面圖 (PNG)</button>
@@ -132,7 +136,9 @@
                 <div class="group-title" id="cTitle"></div>
               </div>
             </div>
-            <div class="cover-body"><img id="cCoverImg" crossorigin="anonymous" src="" alt="封面圖" /></div>
+            <div class="cover-body">
+              <img id="cCoverImg" src="" alt="封面圖" onerror="this.style.display='none'" onload="this.style.display='block'" />
+            </div>
             <div class="cover-footer">
               <div class="price-pill" id="cHighlight"></div>
               <div class="meta-line" id="cMeta"></div>
@@ -164,12 +170,21 @@
   </div>
 
   <script>
-    // ★ 請填入你 admin.html 裡相同的 Supabase URL 與 Anon Key ★
     const SUPABASE_URL = 'https://kpvlemwmgehusbievyqj.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_793taIIHtCXRa3JtzkdcRg_Q18IjaWo';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let uploadedCoverDataUrl = "";
+
+    function toDirectImgUrl(url) {
+      if (!url) return '';
+      const s = String(url).trim();
+      const m = s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m && s.includes('drive.google.com')) {
+        return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
+      }
+      return s;
+    }
 
     async function fetchFromBackend() {
       const id = document.getElementById('groupIdInput').value.trim();
@@ -178,7 +193,6 @@
 
       status.innerText = '載入中...';
       try {
-        // 1. 抓取 groups 團務資訊
         const { data: group, error: gErr } = await db
           .from('groups')
           .select('*')
@@ -188,7 +202,7 @@
         if (gErr || !group) throw new Error('找不到該團務 ID');
 
         const groupName = group['團務名稱'] || group.name || '';
-        const cover = group['封面圖'] || group['圖片'] || group.cover_url || group.image || '';
+        const cover = group['封面圖'] || group['圖片'] || group['圖片網址'] || group.cover_url || group.image || '';
         const deadline = group['截單時間'] || group.deadline || '';
 
         document.getElementById('groupTitle').value = groupName;
@@ -198,14 +212,12 @@
         }
         document.getElementById('metaLine').value = deadline ? `收單時間：${deadline}` : '';
 
-        // 2. 抓取該團商品清單（常見表名為 products，關聯欄位為 group_id 或 團務名稱）
         let { data: items, error: pErr } = await db
           .from('products')
           .select('*')
           .eq('group_id', id);
 
         if (pErr || !items || items.length === 0) {
-          // 若沒有 group_id 關聯，改用 團務名稱 查一次
           const res = await db
             .from('products')
             .select('*')
@@ -252,14 +264,22 @@
       const title = document.getElementById('groupTitle').value;
       const highlight = document.getElementById('highlightText').value;
       const meta = document.getElementById('metaLine').value;
-      const coverUrl = uploadedCoverDataUrl || document.getElementById('coverUrl').value.trim();
+      const coverUrl = uploadedCoverDataUrl || toDirectImgUrl(document.getElementById('coverUrl').value.trim());
 
       document.getElementById('cBadge').innerText = badge;
       document.getElementById('cShop').innerText = shop;
       document.getElementById('cTitle').innerText = title;
       document.getElementById('cHighlight').innerText = highlight;
       document.getElementById('cMeta').innerText = meta;
-      document.getElementById('cCoverImg').src = coverUrl;
+
+      const coverImg = document.getElementById('cCoverImg');
+      if (coverUrl) {
+        coverImg.style.display = 'block';
+        coverImg.src = coverUrl;
+      } else {
+        coverImg.removeAttribute('src');
+        coverImg.style.display = 'none';
+      }
 
       document.getElementById('gBadge').innerText = badge;
       document.getElementById('gShop').innerText = shop;
@@ -281,28 +301,37 @@
       body.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
       body.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
 
-      body.innerHTML = items.map(it => `
-        <div class="item-card">
-          <div class="item-img-wrap">
-            ${it.img ? `<img src="${it.img}" alt="${it.name}">` : `<span style="color:#9ca3af;font-size:20px;">無圖片</span>`}
+      body.innerHTML = items.map(it => {
+        const imgUrl = toDirectImgUrl(it.img);
+        return `
+          <div class="item-card">
+            <div class="item-img-wrap">
+              ${imgUrl
+                ? `<img src="${imgUrl}" alt="${it.name}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                : `<span class="img-fallback">無圖片</span>`}
+            </div>
+            <div class="item-name">${it.name}</div>
+            <div class="item-price">${it.price}</div>
           </div>
-          <div class="item-name">${it.name}</div>
-          <div class="item-price">${it.price}</div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     async function downloadCard(id, suffix) {
       const el = document.getElementById(id);
       const prevTransform = el.style.transform;
       el.style.transform = 'none';
-      const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#fffaf5' });
-      el.style.transform = prevTransform;
-
-      const link = document.createElement('a');
-      link.download = `${document.getElementById('groupTitle').value || 'reo'}_${suffix}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
+      try {
+        const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#fffaf5' });
+        const link = document.createElement('a');
+        link.download = `${document.getElementById('groupTitle').value || 'reo'}_${suffix}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      } catch (err) {
+        alert('匯出 PNG 失敗（多為 Google Drive 跨域限制），建議直接對預覽圖截圖或改用有開 CORS 的圖床。');
+      } finally {
+        el.style.transform = prevTransform;
+      }
     }
 
     render();
