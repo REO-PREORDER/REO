@@ -14,7 +14,7 @@
     .preview-col { flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 20px; }
     h3 { margin: 0 0 12px; color: #38bdf8; }
     label { display: block; font-size: 12px; color: #a1a1aa; margin-top: 10px; }
-    input, textarea {
+    input, select, textarea {
       width: 100%; padding: 8px 10px; margin-top: 4px;
       background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff; font-size: 13px;
     }
@@ -139,6 +139,13 @@
         <div class="status" id="fetchStatus"></div>
       </div>
 
+      <label>匯出畫質（倍率）</label>
+      <select id="exportScaleSelect">
+        <option value="1">1x（1080×1080，最快、省記憶體）</option>
+        <option value="1.5" selected>1.5x（1620×1620，推薦高清）</option>
+        <option value="2">2x（2160×2160，極致銳利、批次較吃記憶體）</option>
+      </select>
+
       <label>頂部小字（店名）</label>
       <input id="shopName" value="REO代購" oninput="render()" />
 
@@ -161,7 +168,7 @@
       <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 相同「商品分類」會自動合併成同一張 1080×1080 價目圖。<br>
+        • 相同「商品分類」會自動合併成同一張價目圖。<br>
         • 匯出時會自動透過 wsrv.nl／images.weserv.nl 代理轉換 Drive 縮圖以突破跨域限制。
       </div>
 
@@ -173,7 +180,7 @@
     <div class="preview-col">
       <div>
         <div class="section-bar">
-          <span class="section-title">封面圖（1080×1080）</span>
+          <span class="section-title">封面圖（基準 1080×1080）</span>
           <button class="btn secondary sm" onclick="downloadCard('coverCard', '00_cover')">下載封面</button>
         </div>
         <div class="card-slot">
@@ -238,12 +245,17 @@
     let batchResults = [];
     let batchIndex = 0;
 
+    function getExportScale() {
+      const val = parseFloat(document.getElementById('exportScaleSelect')?.value || '1.5');
+      return Number.isFinite(val) && val > 0 ? val : 1.5;
+    }
+
     function toDirectImgUrl(url) {
       if (!url) return '';
       const s = String(url).trim();
       const m = s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
       if (m && s.includes('drive.google.com')) {
-        return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
+        return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1600`;
       }
       return s;
     }
@@ -514,8 +526,8 @@
       const encoded = encodeURIComponent(url);
       const candidates = [
         url,
-        `https://wsrv.nl/?url=${encoded}&output=jpg&q=90`,
-        `https://images.weserv.nl/?url=${encoded}&output=jpg&q=90`
+        `https://wsrv.nl/?url=${encoded}&output=jpg&q=92`,
+        `https://images.weserv.nl/?url=${encoded}&output=jpg&q=92`
       ];
 
       for (const target of candidates) {
@@ -537,6 +549,7 @@
       const el = document.getElementById(id);
       if (!el) throw new Error(`找不到 ${id}`);
 
+      const scale = getExportScale();
       const clone = el.cloneNode(true);
       clone.style.transform = 'none';
       clone.style.position = 'fixed';
@@ -572,7 +585,7 @@
         }));
 
         const canvas = await html2canvas(clone, {
-          scale: 1,
+          scale,
           useCORS: true,
           imageTimeout: 8000,
           backgroundColor: '#121216'
@@ -594,7 +607,7 @@
     async function downloadCard(id, suffix) {
       const status = document.getElementById('fetchStatus');
       const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${sanitizeFilename(suffix)}.png`;
-      if (status) status.innerText = `正在產生 ${filename}...`;
+      if (status) status.innerText = `正在以 ${getExportScale()}x 產生 ${filename}...`;
 
       try {
         const { url: exportUrl, blockedImgCount } = await renderCardToUrl(id);
@@ -645,7 +658,7 @@
           const grp = currentGroups[i];
           const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
           const filename = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
-          if (status) status.innerText = `批次產生中（${i + 1}/${currentGroups.length}）：${grp.category}`;
+          if (status) status.innerText = `批次產生中（${i + 1}/${currentGroups.length}，${getExportScale()}x）：${grp.category}`;
 
           try {
             const { url, blockedImgCount } = await renderCardToUrl(`catCard_${i}`);
