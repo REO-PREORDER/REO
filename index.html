@@ -1854,7 +1854,23 @@ function updateCartSummary() {
     if (submitBtn) submitBtn.disabled = !(selectedGroupName && agree && hasSelected);
   }
 
-  function escapeOrderHtml(str) {
+  function restoreBuyerInfo() {
+  const fields = [
+    ['lineName', 'reo_buyer_lineName'],
+    ['phone', 'reo_buyer_phone'],
+    ['email', 'reo_buyer_email']
+  ];
+
+  fields.forEach(([inputId, storageKey]) => {
+    const el = document.getElementById(inputId);
+    const saved = localStorage.getItem(storageKey);
+    if (el && saved && !el.value) {
+      el.value = saved;
+    }
+  });
+}
+
+function escapeOrderHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -2033,6 +2049,12 @@ async function submitOrder() {
       }
     }
   );
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', restoreBuyerInfo);
+} else {
+  restoreBuyerInfo();
 }
   
 async function getGroupProgressMap() {
