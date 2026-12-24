@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>REO代購 - 開團價目圖產生器（後台連動版）</title>
+  <title>REO代購 - 開團價目圖產生器（一項一圖版）</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; }
     body { margin: 0; padding: 20px; background: #121212; color: #f4f4f5; }
-    .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; max-width: 1400px; margin: 0 auto; }
-    .panel { flex: 1; min-width: 340px; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 18px; }
-    .preview-col { flex: 0 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; max-width: 1440px; margin: 0 auto; }
+    .panel { flex: 0 0 380px; max-width: 100%; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 18px; }
+    .preview-col { flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 20px; }
     h3 { margin: 0 0 12px; color: #38bdf8; }
     label { display: block; font-size: 12px; color: #a1a1aa; margin-top: 10px; }
     input, textarea {
@@ -22,22 +22,30 @@
     .row { display: flex; gap: 8px; align-items: flex-end; }
     .row input { flex: 1; }
     .btn {
-      width: 100%; padding: 10px 14px; margin-top: 12px;
+      width: 100%; padding: 10px 14px; margin-top: 10px;
       border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px;
       background: #2563eb; color: #fff;
     }
     .btn.inline { width: auto; margin-top: 4px; padding: 8px 14px; white-space: nowrap; }
     .btn.secondary { background: #059669; }
     .btn.purple { background: #7c3aed; }
+    .btn.amber { background: #d97706; }
+    .btn.sm { width: auto; margin-top: 0; padding: 6px 12px; font-size: 12px; }
     .status { font-size: 12px; margin-top: 6px; color: #fbbf24; min-height: 18px; }
     .hint { font-size: 11px; color: #a1a1aa; margin-top: 6px; line-height: 1.5; }
     .box { background: #202026; border: 1px solid #3f3f46; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 
-    /* 匯出畫布固定 1080x1080，預覽時等比縮小 */
-    .canvas-scaler { width: 540px; height: 540px; overflow: hidden; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+    .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .section-title { font-size: 14px; color: #e4e4e7; font-weight: 700; }
+
+    /* 單張 1080x1080 縮放預覽 */
+    .cards-grid { display: flex; flex-wrap: wrap; gap: 18px; }
+    .card-slot { display: flex; flex-direction: column; gap: 8px; }
+    .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
+    .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
     .card {
       width: 1080px; height: 1080px; background: #fffaf5; color: #1f2937;
-      transform: scale(0.5); transform-origin: top left;
+      transform: scale(0.3888889); transform-origin: top left;
       display: flex; flex-direction: column; overflow: hidden; position: relative;
     }
     .card-header {
@@ -52,38 +60,45 @@
     .shop-name { font-size: 22px; color: #fde68a; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
     .group-title { font-size: 40px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .cover-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 26px 36px; overflow: hidden; }
+    /* 封面圖 */
+    .cover-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
     .cover-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 16px; }
-    .cover-footer { background: #2b213a; color: #fff; padding: 24px 40px; text-align: center; }
+    .cover-footer { background: #2b213a; color: #fff; padding: 26px 40px; text-align: center; }
     .price-pill {
       display: inline-block; background: #fbbf24; color: #1f2937; font-size: 30px; font-weight: 900;
       padding: 10px 30px; border-radius: 999px; margin-bottom: 12px;
     }
     .meta-line { font-size: 26px; font-weight: 700; color: #f3f4f6; }
 
-    .grid-body { flex: 1; padding: 28px 34px; display: grid; gap: 20px; align-content: center; }
-    .item-card {
-      background: #ffffff; border: 2px solid #e5e7eb; border-radius: 18px;
-      padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      text-align: center; overflow: hidden;
+    /* 單品項價目卡 */
+    .single-body {
+      flex: 1; padding: 36px 44px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 26px; min-height: 0;
     }
-    .item-img-wrap { width: 100%; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
-    .item-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
-    .item-name { font-size: 24px; font-weight: 800; color: #1f2937; line-height: 1.2; margin-bottom: 4px; }
-    .item-price { font-size: 30px; font-weight: 900; color: #dc2626; }
-    .grid-footer {
+    .single-img-box {
+      width: 100%; flex: 1; min-height: 0; background: #ffffff;
+      border: 3px solid #e5e7eb; border-radius: 28px; padding: 28px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .single-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; }
+    .single-info {
+      width: 100%; background: #ffffff; border: 3px solid #e5e7eb; border-radius: 24px;
+      padding: 24px 36px; display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    }
+    .single-name { font-size: 42px; font-weight: 900; color: #1f2937; line-height: 1.2; }
+    .single-price { font-size: 54px; font-weight: 900; color: #dc2626; white-space: nowrap; }
+    .single-footer {
       background: #f3f4f6; color: #4b5563; font-size: 22px; font-weight: 700;
-      padding: 14px 34px; display: flex; justify-content: space-between;
+      padding: 16px 40px; display: flex; justify-content: space-between;
     }
-    .img-fallback { color: #9ca3af; font-size: 20px; }
+    .img-fallback { color: #9ca3af; font-size: 28px; font-weight: 700; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="panel">
-      <h3>🎨 開團價目圖產生器（後台連動）</h3>
+      <h3>🎨 開團價目圖產生器（一項一圖）</h3>
 
-      <!-- 從 Supabase 自動抓團 -->
       <div class="box">
         <label style="margin-top:0; color:#e4e4e7; font-weight:bold;">① 輸入團務 ID 從後台自動載入</label>
         <div class="row">
@@ -112,59 +127,52 @@
       <label>預計出貨與收單時間</label>
       <input id="metaLine" value="" oninput="render()" />
 
-      <label>品項清單（載入後可微調，格式：<code>品名, 價格, 圖片網址</code>）</label>
+      <label>品項清單（每行一項，格式：<code>品名, 價格, 圖片網址</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 最多顯示前 10 項，會自動切換最適合的 2×2 / 3×2 / 3×3 / 4×3 網格。<br>
-        • Google Drive 連結會自動轉成縮圖直連，請確認檔案共用權限為「知道連結的任何人可檢視」。
+        • 每個品項都會獨立生成一張 1080×1080 價目圖（最多 10 項）。<br>
+        • Google Drive 連結會自動轉成縮圖直連，請確認共用權限為「知道連結的任何人可檢視」。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
-      <button class="btn secondary" onclick="downloadCard('coverCard', 'cover')">⬇️ 下載封面圖 (PNG)</button>
-      <button class="btn secondary" onclick="downloadCard('gridCard', 'pricelist')">⬇️ 下載價目拼圖 (PNG)</button>
+      <button class="btn secondary" onclick="downloadCard('coverCard', '00_cover')">⬇️ 下載封面圖 (PNG)</button>
+      <button class="btn amber" onclick="downloadAllItems()">⬇️ 一鍵下載全部品項圖 (PNG)</button>
     </div>
 
     <div class="preview-col">
       <div>
-        <div style="font-size:12px; color:#a1a1aa; margin-bottom:6px;">圖 1：封面圖（1080×1080）</div>
-        <div class="canvas-scaler">
-          <div class="card" id="coverCard">
-            <div class="card-header">
-              <div class="badge" id="cBadge">預購</div>
-              <div class="header-text">
-                <div class="shop-name" id="cShop"></div>
-                <div class="group-title" id="cTitle"></div>
+        <div class="section-bar">
+          <span class="section-title">封面圖（1080×1080）</span>
+          <button class="btn secondary sm" onclick="downloadCard('coverCard', '00_cover')">下載封面</button>
+        </div>
+        <div class="card-slot">
+          <div class="canvas-scaler">
+            <div class="card" id="coverCard">
+              <div class="card-header">
+                <div class="badge" id="cBadge">預購</div>
+                <div class="header-text">
+                  <div class="shop-name" id="cShop"></div>
+                  <div class="group-title" id="cTitle"></div>
+                </div>
               </div>
-            </div>
-            <div class="cover-body">
-              <img id="cCoverImg" src="" alt="封面圖" onerror="this.style.display='none'" onload="this.style.display='block'" />
-            </div>
-            <div class="cover-footer">
-              <div class="price-pill" id="cHighlight"></div>
-              <div class="meta-line" id="cMeta"></div>
+              <div class="cover-body">
+                <img id="cCoverImg" src="" alt="封面圖" onerror="this.style.display='none'" onload="this.style.display='block'" />
+              </div>
+              <div class="cover-footer">
+                <div class="price-pill" id="cHighlight"></div>
+                <div class="meta-line" id="cMeta"></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       <div>
-        <div style="font-size:12px; color:#a1a1aa; margin-bottom:6px;">圖 2：價目拼圖（1080×1080）</div>
-        <div class="canvas-scaler">
-          <div class="card" id="gridCard">
-            <div class="card-header">
-              <div class="badge" id="gBadge">預購</div>
-              <div class="header-text">
-                <div class="shop-name" id="gShop"></div>
-                <div class="group-title" id="gTitle"></div>
-              </div>
-            </div>
-            <div class="grid-body" id="gridBody"></div>
-            <div class="grid-footer">
-              <span>REO代購｜價格以表單為準</span>
-              <span id="gFooterRight"></span>
-            </div>
-          </div>
+        <div class="section-bar">
+          <span class="section-title" id="itemsCountTitle">品項獨立價目圖（0 張）</span>
+          <button class="btn amber sm" onclick="downloadAllItems()">全部下載</button>
         </div>
+        <div class="cards-grid" id="itemCardsGrid"></div>
       </div>
     </div>
   </div>
@@ -175,6 +183,7 @@
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let uploadedCoverDataUrl = "";
+    let currentItems = [];
 
     function toDirectImgUrl(url) {
       if (!url) return '';
@@ -184,6 +193,18 @@
         return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
       }
       return s;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function sanitizeFilename(str) {
+      return String(str || 'item').replace(/[\\/:*?"<>|]/g, '_').trim();
     }
 
     async function fetchFromBackend() {
@@ -281,37 +302,46 @@
         coverImg.style.display = 'none';
       }
 
-      document.getElementById('gBadge').innerText = badge;
-      document.getElementById('gShop').innerText = shop;
-      document.getElementById('gTitle').innerText = title;
-      document.getElementById('gFooterRight').innerText = meta;
+      currentItems = parseItems();
+      document.getElementById('itemsCountTitle').innerText = `品項獨立價目圖（${currentItems.length} 張）`;
 
-      const items = parseItems();
-      const body = document.getElementById('gridBody');
-      const count = items.length;
-
-      let cols = 2, rows = 2;
-      if (count <= 1) { cols = 1; rows = 1; }
-      else if (count === 2) { cols = 2; rows = 1; }
-      else if (count <= 4) { cols = 2; rows = 2; }
-      else if (count <= 6) { cols = 3; rows = 2; }
-      else if (count <= 9) { cols = 3; rows = 3; }
-      else { cols = 4; rows = 3; }
-
-      body.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-      body.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-
-      body.innerHTML = items.map(it => {
+      const grid = document.getElementById('itemCardsGrid');
+      grid.innerHTML = currentItems.map((it, idx) => {
         const imgUrl = toDirectImgUrl(it.img);
+        const cardId = `itemCard_${idx}`;
+        const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(it.name)}`;
         return `
-          <div class="item-card">
-            <div class="item-img-wrap">
-              ${imgUrl
-                ? `<img src="${imgUrl}" alt="${it.name}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
-                : `<span class="img-fallback">無圖片</span>`}
+          <div class="card-slot">
+            <div class="card-slot-bar">
+              <span>#${idx + 1} ${escapeHtml(it.name)}</span>
+              <button class="btn secondary sm" onclick="downloadCard('${cardId}', '${escapeHtml(fileSuffix)}')">下載此張</button>
             </div>
-            <div class="item-name">${it.name}</div>
-            <div class="item-price">${it.price}</div>
+            <div class="canvas-scaler">
+              <div class="card" id="${cardId}">
+                <div class="card-header">
+                  <div class="badge">${escapeHtml(badge)}</div>
+                  <div class="header-text">
+                    <div class="shop-name">${escapeHtml(shop)}</div>
+                    <div class="group-title">${escapeHtml(title)}</div>
+                  </div>
+                </div>
+                <div class="single-body">
+                  <div class="single-img-box">
+                    ${imgUrl
+                      ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                      : `<span class="img-fallback">無圖片</span>`}
+                  </div>
+                  <div class="single-info">
+                    <div class="single-name">${escapeHtml(it.name)}</div>
+                    <div class="single-price">${escapeHtml(it.price)}</div>
+                  </div>
+                </div>
+                <div class="single-footer">
+                  <span>REO代購｜價格以表單為準</span>
+                  <span>${escapeHtml(meta)}</span>
+                </div>
+              </div>
+            </div>
           </div>
         `;
       }).join('');
@@ -319,18 +349,32 @@
 
     async function downloadCard(id, suffix) {
       const el = document.getElementById(id);
+      if (!el) return;
       const prevTransform = el.style.transform;
       el.style.transform = 'none';
       try {
         const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#fffaf5' });
         const link = document.createElement('a');
-        link.download = `${document.getElementById('groupTitle').value || 'reo'}_${suffix}.png`;
+        link.download = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
       } catch (err) {
-        alert('匯出 PNG 失敗（多為 Google Drive 跨域限制），建議直接對預覽圖截圖或改用有開 CORS 的圖床。');
+        alert('匯出 PNG 失敗（多為 Google Drive 跨域限制），建議直接對單張預覽截圖或改用有開 CORS 的圖床。');
       } finally {
         el.style.transform = prevTransform;
+      }
+    }
+
+    async function downloadAllItems() {
+      if (!currentItems.length) {
+        alert('目前沒有品項可下載');
+        return;
+      }
+      for (let i = 0; i < currentItems.length; i++) {
+        const it = currentItems[i];
+        const suffix = `${String(i + 1).padStart(2, '0')}_${sanitizeFilename(it.name)}`;
+        await downloadCard(`itemCard_${i}`, suffix);
+        await new Promise(r => setTimeout(r, 350));
       }
     }
 
