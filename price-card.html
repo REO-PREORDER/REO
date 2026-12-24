@@ -82,34 +82,24 @@
     .cat-count { font-size: 24px; font-weight: 700; color: #34d399; }
 
     .cat-grid {
-      flex: 1; padding: 22px 30px; display: grid; gap: 16px;
+      flex: 1; padding: 24px 32px 32px; display: grid; gap: 18px;
       align-content: stretch; min-height: 0;
     }
     .cat-item {
       background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 18px;
-      padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
       text-align: center; min-height: 0; overflow: hidden;
     }
     .cat-img-wrap {
       width: 100%; flex: 1; min-height: 0; background: #131318; border-radius: 12px; padding: 8px;
-      display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
+      display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
     }
     .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
-    .cat-item-name { font-size: 22px; font-weight: 800; color: #f4f4f5; line-height: 1.2; }
-    .cat-item-price { font-size: 28px; font-weight: 900; color: #60a5fa; line-height: 1.2; }
+    .cat-item-name { font-size: 24px; font-weight: 800; color: #f4f4f5; line-height: 1.2; }
+    .cat-item-price { font-size: 30px; font-weight: 900; color: #60a5fa; line-height: 1.2; }
     .cat-item-desc {
-      font-size: 16px; color: #a1a1aa; line-height: 1.25; margin-top: 4px;
+      font-size: 18px; color: #a1a1aa; line-height: 1.3; margin-top: 4px;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-
-    .cat-desc-bar {
-      background: #191920; border-top: 2px solid #2c2c37;
-      padding: 14px 36px; font-size: 22px; color: #d4d4d8; font-weight: 600;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .cat-footer {
-      background: #141419; border-top: 1px solid #262630; color: #9ca3af; font-size: 22px; font-weight: 700;
-      padding: 14px 38px; display: flex; justify-content: space-between;
     }
     .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
   </style>
@@ -372,11 +362,6 @@
         const cardId = `catCard_${idx}`;
         const fileSuffix = `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(grp.category)}`;
 
-        const descs = Array.from(new Set(
-          grp.items.map(it => it.desc).filter(Boolean)
-        ));
-        const groupDescText = descs.join('｜');
-
         return `
           <div class="card-slot">
             <div class="card-slot-bar">
@@ -412,11 +397,6 @@
                       </div>
                     `;
                   }).join('')}
-                </div>
-                ${groupDescText ? `<div class="cat-desc-bar">說明：${escapeHtml(groupDescText)}</div>` : ''}
-                <div class="cat-footer">
-                  <span>REO代購｜價格以表單為準</span>
-                  <span>${escapeHtml(meta)}</span>
                 </div>
               </div>
             </div>
