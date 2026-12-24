@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>REO代購 - 開團價目圖產生器（一分類一張圖）</title>
+  <title>REO代購 - 開團價目圖產生器（一分類一張圖＋主題切換）</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -45,7 +45,7 @@
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
     .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
 
-    /* 1080x1080 畫布（暗色配色） */
+    /* 1080x1080 畫布（預設暗色） */
     .card {
       width: 1080px; height: 1080px;
       background: radial-gradient(circle at 50% 0%, #232636 0%, #121216 58%, #0e0e12 100%);
@@ -97,37 +97,79 @@
       align-content: stretch; min-height: 0; overflow: hidden;
     }
     .cat-item {
-      background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 16px;
+      background: #222531; border: 2px solid #475569; border-radius: 16px;
       padding: 12px 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      text-align: center; min-height: 0; overflow: hidden; gap: 5px;
+      text-align: center; min-height: 0; overflow: hidden; gap: 5px; position: relative;
+    }
+    .shared-tag {
+      position: absolute; top: 10px; right: 10px; z-index: 2;
+      background: rgba(15, 23, 42, 0.88); color: #fde68a; border: 1px solid #f59e0b;
+      font-size: 14px; font-weight: 800; padding: 2px 9px; border-radius: 999px;
     }
     .cat-img-wrap {
-      width: 100%; flex: 1; min-height: 0; background: #131318; border-radius: 12px; padding: 6px;
+      width: 100%; flex: 1; min-height: 0; background: #ffffff; border-radius: 12px; padding: 6px;
       display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
-    .cat-item-name { font-weight: 800; color: #f4f4f5; line-height: 1.15; word-break: break-word; }
+    .cat-item-name { font-weight: 800; color: #fde68a; line-height: 1.15; word-break: break-word; }
     .cat-item-price { font-weight: 900; color: #60a5fa; line-height: 1.15; }
     .cat-item-desc { color: #cbd5e1; line-height: 1.3; white-space: normal; word-break: break-word; }
     .img-fallback { color: #71717a; font-size: 18px; font-weight: 700; }
 
     /* 共用大圖海報＋膠囊角色牆 */
-    .shared-body {
-      flex: 1; padding: 20px 30px 28px; display: flex; flex-direction: column; gap: 14px; min-height: 0;
-    }
+    .shared-body { flex: 1; padding: 20px 30px 28px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
     .shared-hero {
-      flex: 1; min-height: 0; background: #131318; border: 1px solid #2f2f3b; border-radius: 18px;
+      flex: 1; min-height: 0; background: #ffffff; border: 2px solid #475569; border-radius: 18px;
       padding: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .shared-hero img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; }
     .shared-price-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
     .shared-chips { display: flex; flex-wrap: wrap; gap: 10px; max-height: 210px; overflow: hidden; align-content: flex-start; }
     .shared-chip {
-      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 999px; padding: 7px 15px; display: inline-flex; align-items: center; gap: 8px;
       font-size: 21px; font-weight: 700; color: #f4f4f5;
     }
     .shared-chip-price { color: #60a5fa; font-weight: 900; }
+
+    /* 淺灰白底主題 */
+    .card.light-mode {
+      background: #f4f5f7;
+      color: #111827;
+    }
+    .card.light-mode .card-header {
+      background: #1e293b; border-bottom-color: #0f172a; color: #fff;
+    }
+    .card.light-mode .cover-body {
+      background: #ffffff;
+    }
+    .card.light-mode .cover-footer {
+      background: #1e293b; border-top-color: #0f172a; color: #fff;
+    }
+    .card.light-mode .cat-banner {
+      background: #e2e8f0; border-bottom-color: #cbd5e1;
+    }
+    .card.light-mode .cat-name { color: #0f172a; }
+    .card.light-mode .cat-count { color: #047857; }
+    .card.light-mode .cat-shared-desc {
+      background: #eef2f6; border-bottom-color: #cbd5e1; color: #334155;
+    }
+    .card.light-mode .cat-item {
+      background: #ffffff; border: 2px solid #cbd5e1;
+    }
+    .card.light-mode .cat-img-wrap {
+      background: #f8fafc;
+    }
+    .card.light-mode .cat-item-name { color: #0f172a; }
+    .card.light-mode .cat-item-price { color: #1d4ed8; }
+    .card.light-mode .cat-item-desc { color: #475569; }
+    .card.light-mode .shared-hero {
+      background: #ffffff; border-color: #cbd5e1;
+    }
+    .card.light-mode .shared-chip {
+      background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+    }
+    .card.light-mode .shared-chip-price { color: #1d4ed8; }
 
     /* Modal 共用 */
     .modal-backdrop {
@@ -171,6 +213,12 @@
         <div class="status" id="fetchStatus"></div>
       </div>
 
+      <label>底色主題切換</label>
+      <select id="themeSelect" onchange="render()">
+        <option value="dark" selected>暗色強化對比（預設）</option>
+        <option value="light">淺灰白底（#F4F5F7＋深色 Banner）</option>
+      </select>
+
       <label>匯出畫質（倍率）</label>
       <select id="exportScaleSelect">
         <option value="1">1x（1080×1080，最快、省記憶體）</option>
@@ -200,9 +248,8 @@
       <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 每個「商品分類」固定出 1 張圖（不拆頁、不合併成整團 1 張）。<br>
-        • 分類內價格或說明全相同時，自動合併顯示在頂部。<br>
-        • 若多數品項共用同一張集合圖，自動改為「海報主視覺＋膠囊角色牆」。
+        • 每個「商品分類」固定出 1 張圖；價格或說明全相同時合併顯示在頂部。<br>
+        • 若同分類內有 2 個以上品項共用同一張圖，會在卡片右上角標示「共用圖 ×N」。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
@@ -299,6 +346,10 @@
     let activeModalBlobUrl = '';
     let batchResults = [];
     let batchIndex = 0;
+
+    function isLightTheme() {
+      return document.getElementById('themeSelect')?.value === 'light';
+    }
 
     function formatExportTimestamp(date = new Date()) {
       return date.toLocaleTimeString('zh-TW', {
@@ -546,14 +597,23 @@
       });
 
       return Array.from(map.values()).map(grp => {
-        const { isShared, sharedImg } = detectSharedImageGroup(grp.items);
+        const imgCounts = new Map();
+        grp.items.forEach(it => {
+          const key = getImgGroupKey(it.img);
+          if (key) imgCounts.set(key, (imgCounts.get(key) || 0) + 1);
+        });
+        const annotatedItems = grp.items.map(it => {
+          const key = getImgGroupKey(it.img);
+          return { ...it, sharedCount: key ? (imgCounts.get(key) || 1) : 1 };
+        });
+        const { isShared, sharedImg } = detectSharedImageGroup(annotatedItems);
         return {
           category: grp.category,
-          items: grp.items,
+          items: annotatedItems,
           isShared,
           sharedImg,
-          uniformPrice: getUniformValue(grp.items, i => normalizePrice(i.price)),
-          uniformDesc: getUniformValue(grp.items, i => normalizeDesc(i.desc))
+          uniformPrice: getUniformValue(annotatedItems, i => normalizePrice(i.price)),
+          uniformDesc: getUniformValue(annotatedItems, i => normalizeDesc(i.desc))
         };
       });
     }
@@ -571,12 +631,16 @@
     }
 
     function render() {
+      const light = isLightTheme();
       const shop = document.getElementById('shopName').value;
       const badge = document.getElementById('badgeText').value;
       const title = document.getElementById('groupTitle').value;
       const highlight = document.getElementById('highlightText').value;
       const meta = document.getElementById('metaLine').value;
       const coverUrl = uploadedCoverDataUrl || toDirectImgUrl(document.getElementById('coverUrl').value.trim());
+
+      const coverCard = document.getElementById('coverCard');
+      coverCard.classList.toggle('light-mode', light);
 
       document.getElementById('cBadge').innerText = badge;
       document.getElementById('cShop').innerText = shop;
@@ -612,7 +676,7 @@
               </div>
               ${grp.uniformPrice ? `
                 <div class="shared-price-bar">
-                  <span style="font-size:22px;color:#a1a1aa;font-weight:700;">可選角色（${grp.items.length} 款）</span>
+                  <span style="font-size:22px;color:${light ? '#334155' : '#a1a1aa'};font-weight:700;">可選角色（${grp.items.length} 款）</span>
                   <span class="uniform-price-badge">單款 ${escapeHtml(grp.uniformPrice)}</span>
                 </div>
               ` : ''}
@@ -634,6 +698,7 @@
                 const imgUrl = toDirectImgUrl(it.img);
                 return `
                   <div class="cat-item">
+                    ${it.sharedCount >= 2 ? `<span class="shared-tag">共用圖 ×${it.sharedCount}</span>` : ''}
                     <div class="cat-img-wrap">
                       ${imgUrl
                         ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(it.name)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
@@ -656,7 +721,7 @@
               <button class="btn secondary sm" data-card-id="${cardId}" data-suffix="${escapeHtml(fileSuffix)}">下載此張</button>
             </div>
             <div class="canvas-scaler">
-              <div class="card" id="${cardId}">
+              <div class="card ${light ? 'light-mode' : ''}" id="${cardId}">
                 <div class="card-header">
                   <div class="badge">${escapeHtml(badge)}</div>
                   <div class="header-text">
@@ -732,7 +797,8 @@
           }
         }));
 
-        const canvas = await html2canvas(clone, { scale, useCORS: true, imageTimeout: 8000, backgroundColor: '#121216' });
+        const bgColor = isLightTheme() ? '#f4f5f7' : '#121216';
+        const canvas = await html2canvas(clone, { scale, useCORS: true, imageTimeout: 8000, backgroundColor: bgColor });
         try {
           return { url: canvas.toDataURL('image/png'), blockedImgCount };
         } catch {
