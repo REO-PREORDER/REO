@@ -519,7 +519,31 @@
 
       return Array.from(map.values());
     }
+function detectSharedImageGroup(items) {
+  if (items.length < 3) return { isShared: false, sharedImg: '' };
 
+  const countMap = new Map();
+  items.forEach((it) => {
+    const key = toDirectImgUrl(it.img);
+    if (!key) return;
+    countMap.set(key, (countMap.get(key) || 0) + 1);
+  });
+
+  let topImg = '';
+  let topCount = 0;
+  for (const [img, cnt] of countMap.entries()) {
+    if (cnt > topCount) {
+      topImg = img;
+      topCount = cnt;
+    }
+  }
+
+  // 同張圖被至少 3 個品項共用，且超過一半品項都用它
+  return {
+    isShared: topCount >= 3 && topCount / items.length >= 0.6,
+    sharedImg: topImg
+  };
+}
     function getGridLayout(count) {
       if (count <= 1) return { cols: 1, rows: 1 };
       if (count === 2) return { cols: 2, rows: 1 };
