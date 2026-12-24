@@ -462,6 +462,12 @@ window.forceSwitchTab = forceSwitchTab;
   let currentGroupMode = "create"; // 'create' 或 'edit'
 let allGroupsData = []; // 暫存所有團務原始資料
 
+function clearOrderStatusMsg() {
+  const statusMsg = document.getElementById('statusMsg');
+  if (!statusMsg) return;
+  statusMsg.innerText = '';
+  statusMsg.style.color = '';
+}
 // 1. 切換新增 / 編輯模式
 function switchAdminGroupTab(mode) {
   currentGroupMode = mode;
@@ -1530,6 +1536,7 @@ function backToGroupList() {
 }
   
 async function loadProducts(groupName) {
+  clearOrderStatusMsg();
   // 💡 統一在載入商品時，自動在標題下方長出封面圖、截單與付款方式獨立框
   let currentGroupObj = groupsData.find(g => g["團務名稱"] === groupName);
   const rawCoverImg = currentGroupObj ? (currentGroupObj["圖片"] || "") : "";
