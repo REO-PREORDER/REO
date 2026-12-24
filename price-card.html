@@ -545,7 +545,7 @@
           uploadedCoverDataUrl = '';
           document.getElementById('coverUrl').value = cover;
         }
-        document.getElementById('metaLine').value = deadline ? `收單時間：${deadline}` : '';
+        document.getElementById('metaLine').value = deadline ? `截單時間：${deadline}` : '';
 
         let { data: items, error: pErr } = await db.from('products').select('*').eq('group_id', id);
         if (pErr || !items || items.length === 0) {
