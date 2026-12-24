@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>REO代購 - 開團價目圖產生器（分類拼圖＋說明版）</title>
+  <title>REO代購 - 開團價目圖產生器（網站同款暗色版）</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; }
-    body { margin: 0; padding: 20px; background: #121212; color: #f4f4f5; }
+    body { margin: 0; padding: 20px; background: #0d0d10; color: #f4f4f5; }
     .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; max-width: 1440px; margin: 0 auto; }
-    .panel { flex: 0 0 380px; max-width: 100%; background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 18px; }
+    .panel { flex: 0 0 380px; max-width: 100%; background: #18181d; border: 1px solid #2b2b34; border-radius: 12px; padding: 18px; }
     .preview-col { flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 20px; }
-    h3 { margin: 0 0 12px; color: #38bdf8; }
+    h3 { margin: 0 0 12px; color: #60a5fa; }
     label { display: block; font-size: 12px; color: #a1a1aa; margin-top: 10px; }
     input, textarea {
       width: 100%; padding: 8px 10px; margin-top: 4px;
-      background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff; font-size: 13px;
+      background: #23232b; border: 1px solid #383844; border-radius: 6px; color: #fff; font-size: 13px;
     }
     textarea { min-height: 170px; font-family: monospace; }
     .row { display: flex; gap: 8px; align-items: flex-end; }
@@ -28,12 +28,12 @@
     }
     .btn.inline { width: auto; margin-top: 4px; padding: 8px 14px; white-space: nowrap; }
     .btn.secondary { background: #059669; }
-    .btn.purple { background: #7c3aed; }
+    .btn.purple { background: #4f46e5; }
     .btn.amber { background: #d97706; }
     .btn.sm { width: auto; margin-top: 0; padding: 6px 12px; font-size: 12px; }
-    .status { font-size: 12px; margin-top: 6px; color: #fbbf24; min-height: 18px; }
+    .status { font-size: 12px; margin-top: 6px; color: #34d399; min-height: 18px; }
     .hint { font-size: 11px; color: #a1a1aa; margin-top: 6px; line-height: 1.5; }
-    .box { background: #202026; border: 1px solid #3f3f46; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    .box { background: #1e1e26; border: 1px solid #32323d; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 
     .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
     .section-title { font-size: 14px; color: #e4e4e7; font-weight: 700; }
@@ -41,79 +41,99 @@
     .cards-grid { display: flex; flex-wrap: wrap; gap: 18px; }
     .card-slot { display: flex; flex-direction: column; gap: 8px; }
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
-    .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+    .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 14px; border: 1px solid #2e2e38; box-shadow: 0 12px 30px rgba(0,0,0,0.65); }
+
+    /* 1080x1080 網站同款暗色畫布 */
     .card {
-      width: 1080px; height: 1080px; background: #fffaf5; color: #1f2937;
+      width: 1080px; height: 1080px;
+      background: radial-gradient(circle at 50% 0%, #232636 0%, #121216 58%, #0e0e12 100%);
+      color: #f4f4f5;
       transform: scale(0.3888889); transform-origin: top left;
       display: flex; flex-direction: column; overflow: hidden; position: relative;
     }
     .card-header {
-      background: linear-gradient(135deg, #2b213a 0%, #4c2d5c 100%);
+      background: rgba(24, 24, 30, 0.94);
+      border-bottom: 2px solid #2c2c37;
       color: #fff; padding: 26px 38px; display: flex; align-items: center; gap: 22px;
     }
     .badge {
-      background: #f59e0b; color: #1f2937; font-weight: 900; font-size: 32px;
-      padding: 10px 22px; border-radius: 14px; letter-spacing: 2px; flex-shrink: 0;
+      background: #2563eb; color: #fff; font-weight: 800; font-size: 30px;
+      padding: 10px 24px; border-radius: 12px; letter-spacing: 1px; flex-shrink: 0;
+      box-shadow: 0 0 0 1px rgba(147, 197, 253, 0.25);
     }
     .header-text { flex: 1; min-width: 0; }
-    .shop-name { font-size: 20px; color: #fde68a; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
+    .shop-name { font-size: 21px; color: #93c5fd; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
     .group-title { font-size: 38px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* 封面圖 */
     .cover-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 36px; overflow: hidden; }
-    .cover-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 16px; }
-    .cover-footer { background: #2b213a; color: #fff; padding: 26px 40px; text-align: center; }
-    .price-pill {
-      display: inline-block; background: #fbbf24; color: #1f2937; font-size: 30px; font-weight: 900;
-      padding: 10px 30px; border-radius: 999px; margin-bottom: 12px;
+    .cover-frame {
+      width: 100%; height: 100%; background: #1a1a21; border: 2px solid #2e2e39;
+      border-radius: 24px; padding: 20px; display: flex; align-items: center; justify-content: center;
     }
-    .meta-line { font-size: 26px; font-weight: 700; color: #f3f4f6; }
+    .cover-frame img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; }
+    .cover-footer {
+      background: #18181e; border-top: 2px solid #2c2c37;
+      color: #fff; padding: 26px 40px; text-align: center;
+    }
+    .price-pill {
+      display: inline-block; background: #2563eb; color: #fff; font-size: 30px; font-weight: 800;
+      padding: 10px 32px; border-radius: 14px; margin-bottom: 12px;
+    }
+    .meta-line { font-size: 26px; font-weight: 700; color: #34d399; }
 
     /* 分類價目圖 */
     .cat-banner {
-      background: #f3e8ff; border-bottom: 3px solid #d8b4fe;
-      padding: 16px 38px; display: flex; align-items: center; justify-content: space-between;
+      background: #191c26; border-bottom: 2px solid #2c3142;
+      padding: 16px 38px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
     }
-    .cat-name { font-size: 36px; font-weight: 900; color: #3b0764; }
-    .cat-count { font-size: 24px; font-weight: 700; color: #6b21a8; }
+    .cat-name-wrap { display: flex; align-items: center; gap: 14px; }
+    .cat-dot { width: 14px; height: 34px; border-radius: 999px; background: #3b82f6; }
+    .cat-name { font-size: 34px; font-weight: 900; color: #f8fafc; }
+    .cat-count {
+      font-size: 22px; font-weight: 700; color: #34d399;
+      background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(52, 211, 153, 0.35);
+      padding: 6px 18px; border-radius: 999px;
+    }
 
     .cat-grid {
       flex: 1; padding: 22px 30px; display: grid; gap: 16px;
       align-content: stretch; min-height: 0;
     }
     .cat-item {
-      background: #ffffff; border: 2px solid #e5e7eb; border-radius: 18px;
+      background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 18px;
       padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
       text-align: center; min-height: 0; overflow: hidden;
     }
     .cat-img-wrap {
-      width: 100%; flex: 1; min-height: 0;
+      width: 100%; flex: 1; min-height: 0; background: #131318; border-radius: 12px; padding: 8px;
       display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
     }
-    .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
-    .cat-item-name { font-size: 22px; font-weight: 800; color: #1f2937; line-height: 1.2; }
-    .cat-item-price { font-size: 28px; font-weight: 900; color: #dc2626; line-height: 1.2; }
+    .cat-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+    .cat-item-name { font-size: 22px; font-weight: 800; color: #f4f4f5; line-height: 1.2; }
+    .cat-item-price { font-size: 28px; font-weight: 900; color: #60a5fa; line-height: 1.2; }
     .cat-item-desc {
-      font-size: 16px; color: #4b5563; line-height: 1.25; margin-top: 4px;
+      font-size: 16px; color: #a1a1aa; line-height: 1.25; margin-top: 4px;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }
 
     .cat-desc-bar {
-      background: #ffffff; border-top: 2px solid #e5e7eb;
-      padding: 14px 36px; font-size: 22px; color: #374151; font-weight: 600;
+      background: #191920; border-top: 2px solid #2c2c37;
+      padding: 14px 36px; font-size: 22px; color: #d4d4d8; font-weight: 600;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .cat-footer {
-      background: #f3f4f6; color: #4b5563; font-size: 22px; font-weight: 700;
+      background: #141419; border-top: 1px solid #262630; color: #9ca3af; font-size: 22px; font-weight: 700;
       padding: 14px 38px; display: flex; justify-content: space-between;
     }
-    .img-fallback { color: #9ca3af; font-size: 20px; font-weight: 700; }
+    .cat-footer .status-txt { color: #34d399; }
+    .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="panel">
-      <h3>🎨 開團價目圖產生器（一分類一張圖）</h3>
+      <h3>🎨 開團價目圖產生器（網站同款暗色）</h3>
 
       <div class="box">
         <label style="margin-top:0; color:#e4e4e7; font-weight:bold;">① 輸入團務 ID 從後台自動載入</label>
@@ -125,10 +145,10 @@
       </div>
 
       <label>頂部小字（店名）</label>
-      <input id="shopName" value="REO代購" oninput="render()" />
+      <input id="shopName" value="REO代購｜預購填單" oninput="render()" />
 
       <label>左上角標籤</label>
-      <input id="badgeText" value="預購" oninput="render()" />
+      <input id="badgeText" value="開團中" oninput="render()" />
 
       <label>團務名稱</label>
       <input id="groupTitle" value="" oninput="render()" />
@@ -138,16 +158,16 @@
       <input type="file" accept="image/*" onchange="loadCoverFile(event)" />
 
       <label>封面重點標語</label>
-      <input id="highlightText" value="不二補-可賣貨便貨到付款" oninput="render()" />
+      <input id="highlightText" value="賣貨便貨到付款（不含運費）" oninput="render()" />
 
-      <label>截單時間</label>
+      <label>預計出貨與收單時間</label>
       <input id="metaLine" value="" oninput="render()" />
 
       <label>品項清單（格式：<code>分類, 品名, 價格, 圖片網址, 商品說明</code>）</label>
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
-        • 相同「分類」會自動合併成同一張 1080×1080 價目圖。<br>
-        • 若沒填分類，會自動歸類為「其他」；說明內有逗號建議用全形「，」。
+        • 依「商品分類」自動分組出圖，若未填寫則歸類為「其他」。<br>
+        • Google Drive 連結會自動轉成縮圖直連，請確認共用權限為「知道連結的任何人可檢視」。
       </div>
 
       <button class="btn" onclick="render()">🔄 更新預覽</button>
@@ -165,14 +185,16 @@
           <div class="canvas-scaler">
             <div class="card" id="coverCard">
               <div class="card-header">
-                <div class="badge" id="cBadge">預購</div>
+                <div class="badge" id="cBadge">開團中</div>
                 <div class="header-text">
                   <div class="shop-name" id="cShop"></div>
                   <div class="group-title" id="cTitle"></div>
                 </div>
               </div>
               <div class="cover-body">
-                <img id="cCoverImg" src="" alt="封面圖" onerror="this.style.display='none'" onload="this.style.display='block'" />
+                <div class="cover-frame">
+                  <img id="cCoverImg" src="" alt="封面圖" onerror="this.style.display='none'" onload="this.style.display='block'" />
+                </div>
               </div>
               <div class="cover-footer">
                 <div class="price-pill" id="cHighlight"></div>
@@ -247,7 +269,7 @@
           uploadedCoverDataUrl = "";
           document.getElementById('coverUrl').value = cover;
         }
-        document.getElementById('metaLine').value = deadline ? `收單時間：${deadline}` : '';
+        document.getElementById('metaLine').value = deadline ? `截單：${deadline}` : '';
 
         let { data: items, error: pErr } = await db
           .from('products')
@@ -264,8 +286,8 @@
 
         const lines = (items || []).map(it => {
           const category = (
-            it['分類'] ||
             it['商品分類'] ||
+            it['分類'] ||
             it['類別'] ||
             it.category ||
             it.type ||
@@ -389,7 +411,10 @@
                   </div>
                 </div>
                 <div class="cat-banner">
-                  <span class="cat-name">${escapeHtml(grp.category)}</span>
+                  <div class="cat-name-wrap">
+                    <span class="cat-dot"></span>
+                    <span class="cat-name">${escapeHtml(grp.category)}</span>
+                  </div>
                   <span class="cat-count">共 ${grp.items.length} 款</span>
                 </div>
                 <div class="cat-grid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);">
@@ -411,8 +436,8 @@
                 </div>
                 ${groupDescText ? `<div class="cat-desc-bar">說明：${escapeHtml(groupDescText)}</div>` : ''}
                 <div class="cat-footer">
-                  <span>REO代購｜價格以表單為準</span>
-                  <span>${escapeHtml(meta)}</span>
+                  <span>REO代購｜價格以填單表單為準</span>
+                  <span class="status-txt">${escapeHtml(meta)}</span>
                 </div>
               </div>
             </div>
@@ -427,7 +452,7 @@
       const prevTransform = el.style.transform;
       el.style.transform = 'none';
       try {
-        const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#fffaf5' });
+        const canvas = await html2canvas(el, { scale: 1, useCORS: true, backgroundColor: '#121216' });
         const link = document.createElement('a');
         link.download = `${sanitizeFilename(document.getElementById('groupTitle').value || 'reo')}_${suffix}.png`;
         link.href = canvas.toDataURL('image/png');
