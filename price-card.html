@@ -105,24 +105,32 @@
     }
     .img-fallback { color: #71717a; font-size: 20px; font-weight: 700; }
 
-    /* 共用大圖＋角色價格牆 */
+    /* 共用大圖海報＋膠囊角色牆 */
     .shared-body {
-      flex: 1; padding: 24px 34px 32px; display: flex; flex-direction: column; gap: 20px; min-height: 0;
+      flex: 1; padding: 22px 32px 30px; display: flex; flex-direction: column; gap: 16px; min-height: 0;
     }
     .shared-hero {
-      flex: 0 0 430px; background: #131318; border: 2px solid #2f2f3b; border-radius: 18px;
+      flex: 1; min-height: 0; background: #131318; border: 1px solid #2f2f3b; border-radius: 18px;
       padding: 14px; display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .shared-hero img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; }
+    .shared-price-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 4px;
+    }
+    .shared-price-tag {
+      background: #2563eb; color: #fff; font-size: 24px; font-weight: 900;
+      padding: 6px 18px; border-radius: 999px;
+    }
     .shared-chips {
-      flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-content: start; overflow: hidden;
+      display: flex; flex-wrap: wrap; gap: 10px; max-height: 220px; overflow: hidden; align-content: flex-start;
     }
     .shared-chip {
-      background: #1b1b22; border: 2px solid #2f2f3b; border-radius: 14px;
-      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px; padding: 8px 16px; display: inline-flex; align-items: center; gap: 8px;
+      font-size: 22px; font-weight: 700; color: #f4f4f5;
     }
-    .shared-chip-name { font-size: 24px; font-weight: 800; color: #f4f4f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .shared-chip-price { font-size: 24px; font-weight: 900; color: #60a5fa; flex-shrink: 0; }
+    .shared-chip-price { color: #60a5fa; font-weight: 900; }
 
     /* Modal 共用 */
     .modal-backdrop {
@@ -207,7 +215,7 @@
       <textarea id="itemsInput" oninput="render()"></textarea>
       <div class="hint">
         • 相同「商品分類」會自動合併成同一張價目圖。<br>
-        • 若多數品項共用同一張集合圖，會自動切換為「上方大圖＋角色價格牆」並支援分頁。<br>
+        • 若多數品項共用同一張集合圖，會自動切換為「海報主視覺＋膠囊角色牆」。<br>
         • 匯出時會自動透過 wsrv.nl／images.weserv.nl 代理轉換 Drive 縮圖以突破跨域限制。
       </div>
 
@@ -577,20 +585,17 @@
       for (const grp of map.values()) {
         const { isShared, sharedImg } = detectSharedImageGroup(grp.items);
         if (isShared) {
-          const pageSize = 12;
-          const totalPages = Math.ceil(grp.items.length / pageSize);
-          for (let p = 0; p < totalPages; p++) {
-            const slice = grp.items.slice(p * pageSize, (p + 1) * pageSize);
-            const label = totalPages > 1 ? `${grp.category} (${p + 1}/${totalPages})` : grp.category;
-            pages.push({
-              category: grp.category,
-              label,
-              totalCount: grp.items.length,
-              isShared: true,
-              sharedImg,
-              items: slice
-            });
-          }
+          const uniquePrices = Array.from(new Set(grp.items.map(i => i.price).filter(Boolean)));
+          const uniformPrice = uniquePrices.length === 1 ? uniquePrices[0] : '';
+          pages.push({
+            category: grp.category,
+            label: grp.category,
+            totalCount: grp.items.length,
+            isShared: true,
+            sharedImg,
+            uniformPrice,
+            items: grp.items
+          });
         } else {
           pages.push({
             category: grp.category,
@@ -598,6 +603,7 @@
             totalCount: grp.items.length,
             isShared: false,
             sharedImg: '',
+            uniformPrice: '',
             items: grp.items.slice(0, 12)
           });
         }
@@ -656,12 +662,18 @@
                   ? `<img src="${escapeHtml(grp.sharedImg)}" alt="${escapeHtml(grp.label)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
                   : `<span class="img-fallback">無圖片</span>`}
               </div>
+              ${grp.uniformPrice ? `
+                <div class="shared-price-bar">
+                  <span style="font-size:22px;color:#a1a1aa;font-weight:700;">可選角色（${grp.items.length} 款）</span>
+                  <span class="shared-price-tag">單款 ${escapeHtml(grp.uniformPrice)}</span>
+                </div>
+              ` : ''}
               <div class="shared-chips">
                 ${grp.items.map(it => `
-                  <div class="shared-chip">
-                    <span class="shared-chip-name">${escapeHtml(it.name)}</span>
-                    <span class="shared-chip-price">${escapeHtml(it.price)}</span>
-                  </div>
+                  <span class="shared-chip">
+                    <span>${escapeHtml(it.name)}</span>
+                    ${!grp.uniformPrice && it.price ? `<span class="shared-chip-price">${escapeHtml(it.price)}</span>` : ''}
+                  </span>
                 `).join('')}
               </div>
             </div>
