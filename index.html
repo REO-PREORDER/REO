@@ -1854,107 +1854,186 @@ function updateCartSummary() {
     if (submitBtn) submitBtn.disabled = !(selectedGroupName && agree && hasSelected);
   }
 
-  async function submitOrder() {
-    let lineName = document.getElementById('lineName').value.trim();
-    let phone = document.getElementById('phone').value.trim();
-    let email = document.getElementById('email').value.trim();
-    let statusMsg = document.getElementById('statusMsg');
-    let remark = document.getElementById('orderRemark') ? document.getElementById('orderRemark').value.trim() : "";
-    
-    if (!lineName || !phone || !email) { alert("請完整填寫暱稱、手機與 Email！"); return; }
+  function escapeOrderHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
-    let selectedItems = [], totalPrice = 0;
-    currentProducts.forEach((p, index) => {
-      let qty = orderQuantities[index] || 0;
-      if (qty > 0) {
-        let category = p["商品分類"] || "";
-        let finalName = category ? `[${category}] ${p["商品名稱"]}` : p["商品名稱"];
-        selectedItems.push({ 
-          name: finalName, 
-          price: p["單價"], 
-          qty: qty, 
-          image: p["圖片"] || "" 
-        });
-        totalPrice += qty * p["單價"];
-      }
-    });
+function openOrderConfirmModal(orderData, onConfirm) {
+  const modal = document.getElementById('orderConfirmModal');
+  const body = document.getElementById('orderConfirmBody');
+  const cancelBtn = document.getElementById('cancelOrderBtn');
+  const confirmBtn = document.getElementById('confirmOrderBtn');
 
-    document.getElementById('submitBtn').disabled = true;
-    statusMsg.style.color = "#aaa";
-    statusMsg.innerText = "正在送出預購訂單...";
+  if (!modal || !body || !cancelBtn || !confirmBtn) {
+    return onConfirm();
+  }
 
-    // 💡 記憶買家的個人聯絡資訊到瀏覽器中
-    const savedLineName = document.getElementById('lineName').value.trim();
-    const savedPhone = document.getElementById('phone').value.trim();
-    const savedEmail = document.getElementById('email').value.trim();
-    
-    if (savedLineName) localStorage.setItem('reo_buyer_lineName', savedLineName);
-    if (savedPhone) localStorage.setItem('reo_buyer_phone', savedPhone);
-    if (savedEmail) localStorage.setItem('reo_buyer_email', savedEmail);
+  const itemsHtml = (orderData.items || []).map((it) => {
+    const qty = Number(it.qty || 1);
+    const price = Number(it.price || 0);
+    const sub = price ? `（$${price * qty}）` : '';
+    return `<li>${escapeOrderHtml(it.name)} × ${qty}${sub}</li>`;
+  }).join('');
 
+  body.innerHTML = `
+    <div><strong>暱稱：</strong>${escapeOrderHtml(orderData.nickname)}</div>
+    <div><strong>手機：</strong>${escapeOrderHtml(orderData.phone)}</div>
+    <div><strong>電子信箱：</strong>${escapeOrderHtml(orderData.email)}</div>
+    <div><strong>團務名稱：</strong>${escapeOrderHtml(orderData.groupTitle)}</div>
+    ${orderData.remark ? `<div><strong>備註：</strong>${escapeOrderHtml(orderData.remark)}</div>` : ''}
+    <div style="margin-top:8px;"><strong>商品明細：</strong></div>
+    <ul style="margin:4px 0 0 18px; padding:0;">${itemsHtml || '<li>無品項</li>'}</ul>
+    <div style="margin-top:10px;"><strong>總金額：</strong>$${escapeOrderHtml(orderData.total)}</div>
+  `;
+
+  modal.style.display = 'flex';
+
+  const cleanup = () => {
+    modal.style.display = 'none';
+    cancelBtn.onclick = null;
+    confirmBtn.onclick = null;
+  };
+
+  cancelBtn.onclick = cleanup;
+  confirmBtn.onclick = async () => {
+    confirmBtn.disabled = true;
+    cancelBtn.disabled = true;
+    cleanup();
     try {
-      
-      // 1. 寫入 Supabase orders 表格並回傳剛生成的資料（包含自動產生的 id）
-      const { data: insertedOrders, error } = await db.from('orders').insert([{
-        "團務名稱": selectedGroupName, "買家名稱": lineName, "手機號碼": phone,
-        "Email": email, "訂單內容": selectedItems, "總金額": totalPrice, "買家備註": remark,"處理狀態": "待確認"
-      }]).select();
-      
-      if (error) throw error;
+      await onConfirm();
+    } finally {
+      confirmBtn.disabled = false;
+      cancelBtn.disabled = false;
+    }
+  };
+}
 
-      // 取得剛剛自動生成的訂單編號
-      let newOrderId = insertedOrders && insertedOrders.length > 0 ? insertedOrders[0].id : "未知";
+async function submitOrder() {
+  const lineName = document.getElementById('lineName').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const statusMsg = document.getElementById('statusMsg');
+  const remark = document.getElementById('orderRemark')
+    ? document.getElementById('orderRemark').value.trim()
+    : '';
 
-      // 2.【補上關鍵寄信邏輯】發送 Email 通知信
-      if (typeof sendPreOrderEmail === 'function') {
-        try {
-          let paymentMethod = "預購填單";
-          const currentGroupObj = groupsData.find(g => g["團務名稱"] === selectedGroupName);
-          if (currentGroupObj && currentGroupObj["付款方式"]) {
-            paymentMethod = currentGroupObj["付款方式"];
+  if (!lineName || !phone || !email) {
+    alert('請完整填寫暱稱、手機與 Email！');
+    return;
+  }
+
+  const selectedItems = [];
+  let totalPrice = 0;
+  currentProducts.forEach((p, index) => {
+    const qty = orderQuantities[index] || 0;
+    if (qty > 0) {
+      const category = p['商品分類'] || '';
+      const finalName = category ? `[${category}] ${p['商品名稱']}` : p['商品名稱'];
+      selectedItems.push({
+        name: finalName,
+        price: p['單價'],
+        qty,
+        image: p['圖片'] || ''
+      });
+      totalPrice += qty * p['單價'];
+    }
+  });
+
+  if (selectedItems.length === 0) {
+    alert('請至少選擇一項商品！');
+    return;
+  }
+
+  openOrderConfirmModal(
+    {
+      nickname: lineName,
+      phone,
+      email,
+      groupTitle: selectedGroupName,
+      remark,
+      items: selectedItems,
+      total: totalPrice
+    },
+    async () => {
+      const submitBtn = document.getElementById('submitBtn');
+      if (submitBtn) submitBtn.disabled = true;
+      statusMsg.style.color = '#aaa';
+      statusMsg.innerText = '正在送出預購訂單...';
+
+      localStorage.setItem('reo_buyer_lineName', lineName);
+      localStorage.setItem('reo_buyer_phone', phone);
+      localStorage.setItem('reo_buyer_email', email);
+
+      try {
+        const { data: insertedOrders, error } = await db.from('orders').insert([{
+          '團務名稱': selectedGroupName,
+          '買家名稱': lineName,
+          '手機號碼': phone,
+          'Email': email,
+          '訂單內容': selectedItems,
+          '總金額': totalPrice,
+          '買家備註': remark,
+          '處理狀態': '待確認'
+        }]).select();
+
+        if (error) throw error;
+
+        const newOrderId = insertedOrders && insertedOrders.length > 0 ? insertedOrders[0].id : '未知';
+
+        if (typeof sendPreOrderEmail === 'function') {
+          try {
+            let paymentMethod = '預購填單';
+            const currentGroupObj = groupsData.find((g) => g['團務名稱'] === selectedGroupName);
+            if (currentGroupObj && currentGroupObj['付款方式']) {
+              paymentMethod = currentGroupObj['付款方式'];
+            }
+
+            const productDetailsText = selectedItems
+              .map((i) => `${i.name} x ${i.qty} ($${i.price} / 小計: $${i.price * i.qty})`)
+              .join('\n');
+
+            await sendPreOrderEmail({
+              customerEmail: email,
+              lineName,
+              groupName: selectedGroupName,
+              productDetails: productDetailsText,
+              totalPrice,
+              paymentMethod,
+              status: '待確認',
+              changeReason: '無',
+              orderId: newOrderId
+            });
+          } catch (emailErr) {
+            console.error('預購寄信失敗：', emailErr);
           }
-
-          let productDetailsText = selectedItems.map(i => `${i.name} x ${i.qty} ($${i.price} / 小計: $${i.price * i.qty})`).join("\n");
-
-          await sendPreOrderEmail({
-            customerEmail: email,
-            lineName: lineName,
-            groupName: selectedGroupName,
-            productDetails: productDetailsText,
-            totalPrice: totalPrice,
-            paymentMethod: paymentMethod,
-            status: "待確認",
-            changeReason: "無",
-            orderId: newOrderId // 如果你的 Email 範本也想帶入訂單編號，可以加上這行
-          });
-        } catch (emailErr) {
-          console.error("預購寄信失敗：", emailErr);
         }
-      }
-      // 3. 顯示成功訊息（包含訂單編號讓買家知道）
-     statusMsg.style.color = "#10b981";
-     statusMsg.innerText = `✓ 預購登記成功！您的訂單編號為 [${newOrderId}]，已寄送明細至您的 Email，請記得至團務記事本或社團貼文回報訂單編號。`;
-     
-     document.getElementById('lineName').value = "";
-     document.getElementById('phone').value = "";
-     document.getElementById('email').value = "";
-     
-     // 💡 把這行加上來：清空買家備註輸入框
-     let remarkInput = document.getElementById('orderRemark');
-     if (remarkInput) remarkInput.value = "";
 
-     document.getElementById('agreeTerms').checked = false;
-     orderQuantities = {};
-     updateCartSummary();
-     checkCanSubmit();
-   } catch (err) { // <--- 這裡一定要有這個 catch 來對應上面的 try
-     statusMsg.style.color = "#f87171";
-     statusMsg.innerText = "送出失敗：" + err.message;
-     document.getElementById('submitBtn').disabled = false;
-   }
- } // <--- 這裡結束 submitOrder 函式 // <--- 這裡結束 submitOrder 函式
-// 全域變數：暫存目前查詢到的客戶訂單
-let currentCustomerOrders = [];
+        statusMsg.style.color = '#10b981';
+        statusMsg.innerText = `✓ 預購登記成功！您的訂單編號為 [${newOrderId}]，已寄送明細至您的 Email，請記得至團務記事本或社團貼文回報訂單編號。`;
+
+        document.getElementById('lineName').value = '';
+        document.getElementById('phone').value = '';
+        document.getElementById('email').value = '';
+
+        const remarkInput = document.getElementById('orderRemark');
+        if (remarkInput) remarkInput.value = '';
+
+        document.getElementById('agreeTerms').checked = false;
+        orderQuantities = {};
+        updateCartSummary();
+        checkCanSubmit();
+      } catch (err) {
+        statusMsg.style.color = '#f87171';
+        statusMsg.innerText = '送出失敗：' + err.message;
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+  );
+}
   
 async function getGroupProgressMap() {
   const client =
@@ -3563,6 +3642,58 @@ async function loadAndRenderFrontProgress() {
     listEl.innerHTML = `<div style="padding:14px;color:#f87171;font-size:13px;">載入例外：${escapeProgressText(err?.message || err)}</div>`;
   }
 }
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function openOrderConfirmModal(orderData, onConfirm) {
+  const modal = document.getElementById('orderConfirmModal');
+  const body = document.getElementById('orderConfirmBody');
+
+  const itemsHtml = (orderData.items || []).map(it => {
+    const qty = Number(it.qty || 1);
+    const price = Number(it.price || 0);
+    const sub = price ? `（$${price * qty}）` : '';
+    return `<li>${escapeHtml(it.name)} × ${qty}${sub}</li>`;
+  }).join('');
+
+  body.innerHTML = `
+    <div><strong>暱稱：</strong>${escapeHtml(orderData.nickname)}</div>
+    <div><strong>手機：</strong>${escapeHtml(orderData.phone)}</div>
+    <div><strong>電子信箱：</strong>${escapeHtml(orderData.email)}</div>
+    <div><strong>團務名稱：</strong>${escapeHtml(orderData.groupTitle)}</div>
+    <div style="margin-top:8px;"><strong>商品明細：</strong></div>
+    <ul style="margin:4px 0 0 18px; padding:0;">${itemsHtml || '<li>無品項</li>'}</ul>
+    ${orderData.total != null ? `<div style="margin-top:10px;"><strong>合計：</strong>$${escapeHtml(orderData.total)}</div>` : ''}
+  `;
+
+  modal.style.display = 'flex';
+
+  const cancelBtn = document.getElementById('cancelOrderBtn');
+  const confirmBtn = document.getElementById('confirmOrderBtn');
+
+  const cleanup = () => {
+    modal.style.display = 'none';
+    cancelBtn.onclick = null;
+    confirmBtn.onclick = null;
+  };
+
+  cancelBtn.onclick = cleanup;
+  confirmBtn.onclick = async () => {
+    confirmBtn.disabled = true;
+    try {
+      await onConfirm();
+      cleanup();
+    } finally {
+      confirmBtn.disabled = false;
+    }
+  };
+}
 function escapeProgressText(val) {
   return String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -3682,6 +3813,16 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
     </div>
 
+  </div>
+</div>
+<div id="orderConfirmModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+  <div style="width:100%; max-width:460px; background:#141414; color:#fff; border:1px solid #333; border-radius:12px; padding:20px;">
+    <h3 style="margin:0 0 12px;">訂單明細確認</h3>
+    <div id="orderConfirmBody" style="font-size:14px; line-height:1.7;"></div>
+    <div style="display:flex; gap:10px; margin-top:16px;">
+      <button id="cancelOrderBtn" type="button" style="flex:1; padding:10px; border-radius:8px; border:1px solid #555; background:#222; color:#fff; cursor:pointer;">返回修改</button>
+      <button id="confirmOrderBtn" type="button" style="flex:1; padding:10px; border-radius:8px; border:none; background:#fff; color:#000; font-weight:700; cursor:pointer;">確認送出</button>
+    </div>
   </div>
 </div>
 <script>
