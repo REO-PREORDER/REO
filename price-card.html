@@ -158,26 +158,36 @@
       min-height: 0;
       overflow: hidden;
     }
-    .shared-hero {
-  flex: 0 0 auto;
-  width: 100%;
-  height: 360px; /* 預設值，onload 會自動改 */
-  background: #ffffff;
-  border: 2px solid #475569;
-  border-radius: 18px;
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
+.shared-hero {
+      flex: 1 1 auto;
+      min-height: 280px;
+      max-height: 440px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
 
-.shared-hero img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
+    .card.light-mode .shared-hero {
+      background: rgba(15, 23, 42, 0.03);
+      border-color: rgba(15, 23, 42, 0.14);
+    }
+
+    .shared-hero img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      border-radius: 10px;
+    }
+
     .shared-price-bar {
       display: flex;
       align-items: center;
@@ -186,30 +196,45 @@
       padding: 0 4px;
       flex-shrink: 0;
     }
+
     .shared-chips {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
-      max-height: 210px;
+      gap: 8px;
+      max-height: 150px;
       overflow: hidden;
       align-content: flex-start;
       flex-shrink: 0;
     }
+
     .shared-chip {
+      height: 38px;
+      padding: 0 14px;
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 999px;
-      padding: 7px 15px;
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-size: 21px;
+      font-size: 18px;
       font-weight: 700;
       color: #f4f4f5;
+      white-space: nowrap;
     }
+
+    .card.light-mode .shared-chip {
+      background: rgba(15, 23, 42, 0.06);
+      border-color: rgba(15, 23, 42, 0.16);
+      color: #1e293b;
+    }
+
     .shared-chip-price {
       color: #60a5fa;
       font-weight: 900;
+    }
+
+    .card.light-mode .shared-chip-price {
+      color: #2563eb;
     }
     /* 淺灰白底主題 */
     .card.light-mode {
@@ -720,19 +745,10 @@
     function fitSharedHeroImg(img) {
   const hero = img.closest('.shared-hero');
   if (!hero || !img.naturalWidth || !img.naturalHeight) return;
-
   const ratio = img.naturalWidth / img.naturalHeight;
-  // 超寬拼圖（例如 2:1 以上）：壓低高度，留空間給底下角色膠囊
-  if (ratio >= 1.8) {
-    hero.style.height = '280px';
-    hero.style.maxHeight = '280px';
-  } else if (ratio >= 1.25) {
-    hero.style.height = '360px';
-    hero.style.maxHeight = '360px';
-  } else {
-    hero.style.height = '460px';
-    hero.style.maxHeight = '460px';
-  }
+  const h = ratio >= 2.1 ? 300 : ratio >= 1.5 ? 370 : 440;
+  hero.style.height = `${h}px`;
+  hero.style.maxHeight = `${h}px`;
 }
 
 function render() {
