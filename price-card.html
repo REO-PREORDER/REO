@@ -159,10 +159,10 @@
       overflow: hidden;
     }
 .shared-hero {
-      flex: 1 1 auto;
-      min-height: 280px;
-      max-height: 440px;
+      flex: 0 0 auto;
+      height: 400px;
       width: 100%;
+      box-sizing: border-box;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 16px;
@@ -467,6 +467,25 @@
         second: '2-digit'
       });
     }
+    function syncSharedHeroForExport(sourceCard, clonedCard) {
+  const srcHeroes = sourceCard.querySelectorAll('.shared-hero');
+  const dstHeroes = clonedCard.querySelectorAll('.shared-hero');
+
+  srcHeroes.forEach((src, i) => {
+    const dst = dstHeroes[i];
+    if (!dst) return;
+    const h = Math.round(src.getBoundingClientRect().height);
+    if (h > 0) {
+      dst.style.flex = '0 0 auto';
+      dst.style.height = `${h}px`;
+      dst.style.maxHeight = `${h}px`;
+    }
+    const dstImg = dst.querySelector('img');
+    if (dstImg) {
+      dstImg.removeAttribute('onload');
+    }
+  });
+}
 
     function openProgressModal({ title, current, total, label, allowClose = false, showViewBtn = false }) {
       const modal = document.getElementById('progressModal');
