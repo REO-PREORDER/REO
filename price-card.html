@@ -159,28 +159,25 @@
       overflow: hidden;
     }
     .shared-hero {
-      flex: 1 1 auto;
-      min-height: 220px;
-      max-height: 460px;
-      width: 100%;
-      background: #ffffff;
-      border: 2px solid #475569;
-      border-radius: 18px;
-      padding: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
-    .shared-hero img {
-      width: 100%;
-      height: 100%;
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-      border-radius: 12px;
-      display: block;
-    }
+  flex: 0 0 auto;
+  width: 100%;
+  height: 360px; /* 預設值，onload 會自動改 */
+  background: #ffffff;
+  border: 2px solid #475569;
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.shared-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
     .shared-price-bar {
       display: flex;
       align-items: center;
@@ -720,6 +717,23 @@
         descSize: count <= 4 ? 19 : count <= 8 ? 16 : 14
       };
     }
+    function fitSharedHeroImg(img) {
+  const hero = img.closest('.shared-hero');
+  if (!hero || !img.naturalWidth || !img.naturalHeight) return;
+
+  const ratio = img.naturalWidth / img.naturalHeight;
+  // 超寬拼圖（例如 2:1 以上）：壓低高度，留空間給底下角色膠囊
+  if (ratio >= 1.8) {
+    hero.style.height = '280px';
+    hero.style.maxHeight = '280px';
+  } else if (ratio >= 1.25) {
+    hero.style.height = '360px';
+    hero.style.maxHeight = '360px';
+  } else {
+    hero.style.height = '460px';
+    hero.style.maxHeight = '460px';
+  }
+}
 
 function render() {
       const light = isLightTheme();
@@ -777,7 +791,12 @@ function render() {
             <div class="shared-body">
               <div class="shared-hero">
                 ${grp.sharedImg
-                  ? `<img src="${escapeHtml(grp.sharedImg)}" alt="${escapeHtml(grp.category)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));">`
+                  ? `<img
+  src="${escapeHtml(grp.sharedImg)}"
+  alt="${escapeHtml(grp.category)}"
+  onload="fitSharedHeroImg(this)"
+  onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'img-fallback',textContent:'無圖片'}));"
+>`
                   : `<span class="img-fallback">無圖片</span>`}
               </div>
               ${grp.uniformPrice ? `
