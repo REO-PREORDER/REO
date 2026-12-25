@@ -45,14 +45,13 @@
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
     .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
 
-    /* 1080x1080 畫布（預設暗色） */
     .card {
-      width: 1080px; height: 1080px;
-      background: radial-gradient(circle at 50% 0%, #232636 0%, #121216 58%, #0e0e12 100%);
-      color: #f4f4f5;
-      transform: scale(0.3888889); transform-origin: top left;
-      display: flex; flex-direction: column; overflow: hidden; position: relative;
-    }
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
     .card-header {
       background: #18181e; border-bottom: 2px solid #2c2c37;
       color: #fff; padding: 24px 36px; display: flex; align-items: center; gap: 22px; flex-shrink: 0;
