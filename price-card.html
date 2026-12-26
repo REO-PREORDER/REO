@@ -43,7 +43,23 @@
     .cards-grid { display: flex; flex-wrap: wrap; gap: 18px; }
     .card-slot { display: flex; flex-direction: column; gap: 8px; }
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
-    .canvas-scaler { width: 420px; height: 420px; max-width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+.canvas-scaler {
+      width: 100%;
+      max-width: 420px;
+      height: auto;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      justify-content: center;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .canvas-scaler > .card {
+      width: 1080px;
+      flex-shrink: 0;
+      transform-origin: top center;
+    }
 
   .card {
       width: 1080px;
