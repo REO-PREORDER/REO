@@ -40,31 +40,34 @@
     .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
     .section-title { font-size: 14px; color: #e4e4e7; font-weight: 700; }
 
-    .cards-grid { display: flex; flex-wrap: wrap; gap: 18px; }
+.cards-grid { display: flex; flex-wrap: wrap; gap: 18px; }
     .card-slot { display: flex; flex-direction: column; gap: 8px; }
     .card-slot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #a1a1aa; }
-.canvas-scaler {
+
+    .canvas-scaler {
       width: 100%;
       max-width: 420px;
-      height: auto;
+      height: 420px; /* 由 updateCanvasScales() 依縮放後高度覆寫 */
       overflow: hidden;
       position: relative;
-      display: flex;
-      justify-content: center;
+      display: block;
       border-radius: 12px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
-
     .canvas-scaler > .card {
+      position: absolute;
+      top: 0;
+      left: 0;
       width: 1080px;
-      flex-shrink: 0;
-      transform-origin: top center;
+      transform-origin: top left;
     }
 
-  .card {
+    .card {
       width: 1080px;
       min-height: 1080px;
       height: auto;
+      background: #14141a;
+      color: #f4f4f5;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -132,38 +135,36 @@
     .cat-item-price { font-weight: 900; color: #60a5fa; line-height: 1.2; }
     .cat-item-desc { color: #cbd5e1; line-height: 1.35; white-space: normal; word-break: break-word; }
     .img-fallback { color: #71717a; font-size: 18px; font-weight: 700; }
-/* 分類卡備註：跟隨卡片黑白主題 */
-.group-note-bar {
-  margin: 8px 36px 4px;
-  padding: 6px 0 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
-  font-size: 19px;
-  font-weight: 500;
-  color: #e2e8f0;
-  line-height: 1.4;
-  flex-shrink: 0;
-  white-space: pre-line;
-}
 
-.card.light-mode .group-note-bar {
-  border-bottom-color: rgba(15, 23, 42, 0.16);
-  color: #1e293b;
-}
+    /* 分類卡備註：跟隨卡片黑白主題 */
+    .group-note-bar {
+      margin: 8px 36px 4px;
+      padding: 6px 0 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 19px;
+      font-weight: 500;
+      color: #e2e8f0;
+      line-height: 1.4;
+      flex-shrink: 0;
+      white-space: pre-line;
+    }
+    .card.light-mode .group-note-bar {
+      border-bottom-color: rgba(15, 23, 42, 0.16);
+      color: #1e293b;
+    }
 
-/* 封面備註：.cover-footer 本身是深色底，所以不管是不是 light-mode 都要維持亮字 */
-.cover-note {
-  margin-top: 10px;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.45;
-  color: #e2e8f0;
-  white-space: pre-line;
-}
-
-.card.light-mode .cover-note {
-  color: #e2e8f0;
-}
-}
+    /* 封面備註：.cover-footer 本身是深色底，所以不管是不是 light-mode 都要維持亮字 */
+    .cover-note {
+      margin-top: 10px;
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1.45;
+      color: #e2e8f0;
+      white-space: pre-line;
+    }
+    .card.light-mode .cover-note {
+      color: #e2e8f0;
+    }
 /* 共用大圖海報＋膠囊角色牆 */
     .shared-body {
       flex: 1;
