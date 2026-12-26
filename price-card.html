@@ -786,7 +786,28 @@
   hero.style.height = `${h}px`;
   hero.style.maxHeight = `${h}px`;
 }
+function updateCanvasScales() {
+  document.querySelectorAll('.canvas-scaler').forEach((scaler) => {
+    const card = scaler.querySelector('.card');
+    if (!card) return;
 
+    // 拿真實可用寬度（手機上扣掉 padding 後通常 ~350-390px）
+    const parentWidth = scaler.parentElement?.clientWidth || scaler.clientWidth || 380;
+    const availWidth = Math.min(parentWidth, 420);
+    const scale = Math.min(1, availWidth / 1080);
+
+    scaler.style.width = `${availWidth}px`;
+    scaler.style.maxWidth = '100%';
+    card.style.transform = `scale(${scale})`;
+
+    const baseHeight = card.offsetHeight || 1080;
+    scaler.style.height = `${Math.ceil(baseHeight * scale)}px`;
+  });
+}
+
+window.addEventListener('resize', () => {
+  requestAnimationFrame(updateCanvasScales);
+});
 function render() {
       const light = isLightTheme();
       const shop = document.getElementById('shopName').value;
