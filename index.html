@@ -1,5 +1,158 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
+  <script>
+  (function () {
+    // ====== 維護模式設定 ======
+    const MAINTENANCE_ENABLED = true; // 更新時改 true，上線完成改 false
+    const PREVIEW_KEY = 'reo_dev_2026'; // 你的測試暗號（建議換掉）
+    const ETA_TEXT = '預計 30 分鐘內完成';
+
+    if (!MAINTENANCE_ENABLED) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const paramKey = params.get('preview');
+
+    // 允許用網址帶 ?preview=暗號 進入，並記在目前分頁的 sessionStorage
+    if (paramKey === PREVIEW_KEY) {
+      sessionStorage.setItem('reo_maintenance_bypass', '1');
+      // 清掉網址上的暗號，避免分享連結時不小心外流
+      params.delete('preview');
+      const cleanUrl =
+        window.location.pathname +
+        (params.toString() ? '?' + params.toString() : '') +
+        window.location.hash;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+
+    // 支援本機開檔（file://）或 localhost 直接測試
+    const isLocalHost =
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1' ||
+      location.protocol === 'file:';
+
+    const canBypass =
+      sessionStorage.getItem('reo_maintenance_bypass') === '1' || isLocalHost;
+
+    if (canBypass) {
+      window.__REO_PREVIEW_MODE__ = true;
+      return;
+    }
+
+    // 阻擋一般訪客：等 DOM 準備好就蓋上維護遮罩，並停止後續初始化
+    window.__REO_BLOCK_APP__ = true;
+
+    function mountMaintenanceOverlay() {
+      if (document.getElementById('reoMaintenanceGate')) return;
+
+      const style = document.createElement('style');
+      style.textContent = `
+        html.reo-locked, html.reo-locked body {
+          overflow: hidden !important;
+          height: 100% !important;
+        }
+        #reoMaintenanceGate {
+          position: fixed;
+          inset: 0;
+          z-index: 2147483647;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 24px;
+          background: #0f172a;
+          color: #f8fafc;
+          font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
+        }
+        .reo-maint-card {
+          width: 100%;
+          max-width: 420px;
+          background: #1e293b;
+          border: 1px solid rgba(148, 163, 184, 0.25);
+          border-radius: 20px;
+          padding: 28px 24px;
+          text-align: center;
+          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        }
+        .reo-maint-badge {
+          display: inline-block;
+          padding: 4px 12px;
+          border-radius: 999px;
+          background: rgba(96, 165, 250, 0.18);
+          color: #93c5fd;
+          font-size: 12px;
+          font-weight: 700;
+          margin-bottom: 14px;
+        }
+        .reo-maint-title {
+          margin: 0 0 8px;
+          font-size: 22px;
+          font-weight: 700;
+        }
+        .reo-maint-desc {
+          margin: 0 0 18px;
+          font-size: 14px;
+          line-height: 1.7;
+          color: #cbd5e1;
+        }
+        .reo-maint-eta {
+          font-size: 13px;
+          color: #94a3b8;
+          margin-bottom: 20px;
+        }
+        .reo-maint-actions {
+          display: flex;
+          gap: 10px;
+          justify-content: center;
+          flex-wrap: wrap;
+        }
+        .reo-maint-btn {
+          border: 0;
+          border-radius: 10px;
+          padding: 10px 16px;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          text-decoration: none;
+        }
+        .reo-maint-btn-primary {
+          background: #60a5fa;
+          color: #0f172a;
+        }
+        .reo-maint-btn-ghost {
+          background: rgba(255, 255, 255, 0.08);
+          color: #e2e8f0;
+        }
+      `;
+      document.head.appendChild(style);
+      document.documentElement.classList.add('reo-locked');
+
+      const gate = document.createElement('div');
+      gate.id = 'reoMaintenanceGate';
+      gate.innerHTML = `
+        <div class="reo-maint-card">
+          <div class="reo-maint-badge">MAINTENANCE</div>
+          <h1 class="reo-maint-title">網站功能更新中</h1>
+          <p class="reo-maint-desc">
+            正在為你升級前台與團務體驗，暫停瀏覽與下單查詢。<br>
+            完成後會立刻恢復，感謝耐心等候！
+          </p>
+          <div class="reo-maint-eta">${ETA_TEXT}</div>
+          <div class="reo-maint-actions">
+            <button type="button" class="reo-maint-btn reo-maint-btn-primary" onclick="location.reload()">
+              重新整理
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(gate);
+    }
+
+    if (document.body) {
+      mountMaintenanceOverlay();
+    } else {
+      document.addEventListener('DOMContentLoaded', mountMaintenanceOverlay, { once: true });
+    }
+  })();
+</script>
 <head>
   <script>
   // 當頁面載入時，自動從網址列抓取 ?id= 參數
