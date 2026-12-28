@@ -335,10 +335,6 @@
   </div>
 </div>
  
-  <script>
-  let currentGroupMode = "create"; // 'create' 或 'edit'
-let allGroupsData = []; // 暫存所有團務原始資料
-
 <div id="tab-wheel" class="admin-tab-panel" style="display: none;">
   <section id="reoWheelAdminSection" class="reo-admin-card" style="margin-top: 8px;">
     <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;">
@@ -377,6 +373,12 @@ let allGroupsData = []; // 暫存所有團務原始資料
     </div>
   </section>
 </div>
+
+  <script>
+  let currentGroupMode = "create"; // 'create' 或 'edit'
+let allGroupsData = []; // 暫存所有團務原始資料
+
+
     
 // 🚀 建立新團務或儲存編輯內容
 async function submitGroupForm() {
