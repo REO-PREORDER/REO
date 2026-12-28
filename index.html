@@ -4426,7 +4426,7 @@ window.addEventListener('popstate', async (event) => {
           return;
         }
 
-        // 依訂單編號去重（避免同一筆改單/紀錄重複加總），只算「已成立」與「已變更」
+        // 依訂單編號/id 去重，只算「已成立」與「已變更」
         const deduped = new Map();
         orders.forEach((o, idx) => {
           const key = o['訂單編號'] ?? o.order_id ?? o.orderId ?? o.id ?? `row_${idx}`;
@@ -4437,7 +4437,9 @@ window.addEventListener('popstate', async (event) => {
         let validCount = 0;
 
         deduped.forEach((o) => {
-          const status = String(o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? '').trim();
+          const status = String(
+            o['處理狀態'] ?? o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? ''
+          ).trim();
           if (!VALID_STATUSES.has(status)) return;
 
           const amount = parseAmount(
@@ -4481,7 +4483,9 @@ window.addEventListener('popstate', async (event) => {
 
         if (validCount === 0) {
           const seenStatuses = [...new Set(
-            orders.map(o => String(o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? '空').trim())
+            orders.map(o => String(
+              o['處理狀態'] ?? o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? '空'
+            ).trim())
           )].join('、');
           const sampleKeys = Object.keys(orders[0] || {}).slice(0, 8).join('、');
           msg.textContent = `查到 ${orders.length} 筆，但狀態皆非「已成立／已變更」（狀態：${seenStatuses}；欄位：${sampleKeys}）`;
