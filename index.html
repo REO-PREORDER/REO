@@ -4305,7 +4305,7 @@ window.addEventListener('popstate', async (event) => {
   let reoCurrentAngle = 0;
   let reoIsSpinning = false;
 
-  // ====== 彈窗控制 ======
+// ====== 彈窗控制 ======
   function reoOpenModal(id) {
     document.getElementById(id).classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -4352,122 +4352,149 @@ window.addEventListener('popstate', async (event) => {
   }
 
   (() => {
-  const VALID_STATUSES = new Set(['已成立', '已變更']);
+    const VALID_STATUSES = new Set(['已成立', '已變更']);
 
-  function parseAmount(raw) {
-    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
-    const cleaned = String(raw ?? '').replace(/[^\d.-]/g, '');
-    const num = Number(cleaned);
-    return Number.isFinite(num) ? num : 0;
-  }
-
-  function getSupabaseClient() {
-    return (
-      window.db ||
-      (typeof db !== 'undefined' ? db : null) ||
-      window.supabaseClient ||
-      window.sb ||
-      null
-    );
-  }
-
-  window.reoVerifyOrder = async function reoVerifyOrder() {
-    const input = document.getElementById('reoOrderId');
-    const msg = document.getElementById('reoAuthMsg');
-    const spinBtn = document.getElementById('reoSpinBtn');
-    const progressBox = document.getElementById('reoProgressBox');
-
-    if (!input || !msg || !spinBtn) return;
-
-    const val = input.value.trim();
-    if (!val) {
-      msg.textContent = '請先輸入下單時的手機號碼或 Email';
-      return;
+    function parseAmount(raw) {
+      if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+      const cleaned = String(raw ?? '').replace(/[^\d.-]/g, '');
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : 0;
     }
 
-    msg.textContent = '查詢訂單中...';
-    spinBtn.disabled = true;
+    function getSupabaseClient() {
+      return (
+        window.db ||
+        (typeof db !== 'undefined' ? db : null) ||
+        window.supabaseClient ||
+        window.sb ||
+        null
+      );
+    }
 
-    try {
-      const client = getSupabaseClient();
-      if (!client) throw new Error('找不到資料庫連線（db 未定義）');
+    window.reoVerifyOrder = async function reoVerifyOrder() {
+      const input = document.getElementById('reoOrderId');
+      const msg = document.getElementById('reoAuthMsg');
+      const spinBtn = document.getElementById('reoSpinBtn');
+      const progressBox = document.getElementById('reoProgressBox');
 
-      const { data: orders, error } = await client
-        .from('orders')
-        .select('*')
-        .or(`手機號碼.eq.${val},Email.eq.${val}`);
+      if (!input || !msg || !spinBtn) return;
 
-      if (error) throw error;
-
-      if (!orders || orders.length === 0) {
-        if (progressBox) progressBox.style.display = 'none';
-        window.reoRemainingPlays = 0;
-        reoRemainingPlays = 0;
-        spinBtn.textContent = '查無訂單紀錄';
-        msg.textContent = `找不到「${val}」的訂單紀錄`;
+      const cleanVal = input.value.trim();
+      if (!cleanVal) {
+        msg.textContent = '請先輸入下單時的手機號碼或 Email';
         return;
       }
 
-      // 依訂單編號去重（避免同一筆改單/紀錄重複加總），只算「已成立」與「已變更」
-      const deduped = new Map();
-      orders.forEach((o, idx) => {
-        const key = o['訂單編號'] ?? o.order_id ?? o.orderId ?? o.id ?? `row_${idx}`;
-        deduped.set(String(key), o);
-      });
+      msg.textContent = '查詢訂單中...';
+      spinBtn.disabled = true;
 
-      let orderTotal = 0;
-      let validCount = 0;
+      try {
+        const client = getSupabaseClient();
+        if (!client) throw new Error('找不到資料庫連線（db 未定義）');
 
-      deduped.forEach((o) => {
-        const status = String(o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? '').trim();
-        if (!VALID_STATUSES.has(status)) return;
+        const isEmail = cleanVal.includes('@');
+        const digitsOnly = cleanVal.replace(/\D/g, '');
+        let orders = [];
+        let queryMode = '';
 
-        const amount = parseAmount(
-          o['總金額'] ?? o['訂單金額'] ?? o['金額'] ?? o['小計'] ?? o.total ?? o.amount ?? 0
-        );
-        orderTotal += amount;
-        validCount += 1;
-      });
+        if (isEmail) {
+          queryMode = 'Email';
+          const res = await client
+            .from('orders')
+            .select('*')
+            .ilike('Email', cleanVal);
+          if (res.error) throw res.error;
+          orders = res.data || [];
+        } else {
+          queryMode = '手機號碼';
+          const candidates = [...new Set([cleanVal, digitsOnly].filter(Boolean))];
+          const res = await client
+            .from('orders')
+            .select('*')
+            .in('手機號碼', candidates);
+          if (res.error) throw res.error;
+          orders = res.data || [];
+        }
 
-      const threshold = typeof REO_THRESHOLD === 'number' ? REO_THRESHOLD : 500;
-      const maxPlays = typeof REO_MAX_PLAYS === 'number' ? REO_MAX_PLAYS : 5;
-      const playedKey = `reo_wheel_played_${val.toLowerCase()}`;
-      const alreadyPlayed = Number(localStorage.getItem(playedKey) || 0);
+        if (!orders.length) {
+          if (progressBox) progressBox.style.display = 'none';
+          window.reoRemainingPlays = 0;
+          if (typeof reoRemainingPlays !== 'undefined') reoRemainingPlays = 0;
+          spinBtn.disabled = true;
+          spinBtn.textContent = '查無訂單紀錄';
+          msg.textContent = `找不到「${cleanVal}」（比對：${queryMode}）。若上方查單有資料，可能是欄位名或權限不同。`;
+          return;
+        }
 
-      const earned = Math.min(Math.floor(orderTotal / threshold), maxPlays);
-      const remaining = Math.max(0, earned - alreadyPlayed);
-      window.reoRemainingPlays = remaining;
-      if (typeof reoRemainingPlays !== 'undefined') reoRemainingPlays = remaining;
+        // 依訂單編號去重（避免同一筆改單/紀錄重複加總），只算「已成立」與「已變更」
+        const deduped = new Map();
+        orders.forEach((o, idx) => {
+          const key = o['訂單編號'] ?? o.order_id ?? o.orderId ?? o.id ?? `row_${idx}`;
+          deduped.set(String(key), o);
+        });
 
-      if (progressBox) progressBox.style.display = 'block';
-      const totalEl = document.getElementById('reoTotalText');
-      const playsEl = document.getElementById('reoPlaysText');
-      const barEl = document.getElementById('reoBarFill');
-      const nextEl = document.getElementById('reoNextText');
+        let orderTotal = 0;
+        let validCount = 0;
 
-      if (totalEl) totalEl.textContent = '$' + orderTotal.toLocaleString();
-      if (playsEl) playsEl.textContent = remaining;
+        deduped.forEach((o) => {
+          const status = String(o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? '').trim();
+          if (!VALID_STATUSES.has(status)) return;
 
-      const rem = orderTotal % threshold;
-      const pct = earned >= maxPlays ? 100 : (rem / threshold) * 100;
-      if (barEl) barEl.style.width = pct + '%';
-      if (nextEl) {
-        nextEl.textContent =
-          earned >= maxPlays
-            ? '已達本次活動抽獎次數上限！'
-            : `再湊 $${threshold - rem} 就多 1 次抽獎機會！`;
+          const amount = parseAmount(
+            o['總金額'] ?? o['訂單金額'] ?? o['金額'] ?? o['小計'] ?? o.total ?? o.amount ?? 0
+          );
+          orderTotal += amount;
+          validCount += 1;
+        });
+
+        const threshold = typeof REO_THRESHOLD === 'number' ? REO_THRESHOLD : 500;
+        const maxPlays = typeof REO_MAX_PLAYS === 'number' ? REO_MAX_PLAYS : 5;
+        const playedKey = `reo_wheel_played_${cleanVal.toLowerCase()}`;
+        const alreadyPlayed = Number(localStorage.getItem(playedKey) || 0);
+
+        const earned = Math.min(Math.floor(orderTotal / threshold), maxPlays);
+        const remaining = Math.max(0, earned - alreadyPlayed);
+        window.reoRemainingPlays = remaining;
+        if (typeof reoRemainingPlays !== 'undefined') reoRemainingPlays = remaining;
+
+        if (progressBox) progressBox.style.display = 'block';
+        const totalEl = document.getElementById('reoTotalText');
+        const playsEl = document.getElementById('reoPlaysText');
+        const barEl = document.getElementById('reoBarFill');
+        const nextEl = document.getElementById('reoNextText');
+
+        if (totalEl) totalEl.textContent = '$' + orderTotal.toLocaleString();
+        if (playsEl) playsEl.textContent = remaining;
+
+        const rem = orderTotal % threshold;
+        const pct = earned >= maxPlays ? 100 : (rem / threshold) * 100;
+        if (barEl) barEl.style.width = pct + '%';
+        if (nextEl) {
+          nextEl.textContent =
+            earned >= maxPlays
+              ? '已達本次活動抽獎次數上限！'
+              : `再湊 $${threshold - rem} 就多 1 次抽獎機會！`;
+        }
+
+        spinBtn.disabled = remaining <= 0;
+        spinBtn.textContent = remaining > 0 ? '開始抽獎！' : '目前無剩餘次數';
+
+        if (validCount === 0) {
+          const seenStatuses = [...new Set(
+            orders.map(o => String(o['訂單狀態'] ?? o['狀態'] ?? o.status ?? o.state ?? '空').trim())
+          )].join('、');
+          const sampleKeys = Object.keys(orders[0] || {}).slice(0, 8).join('、');
+          msg.textContent = `查到 ${orders.length} 筆，但狀態皆非「已成立／已變更」（狀態：${seenStatuses}；欄位：${sampleKeys}）`;
+        } else {
+          msg.textContent = `已查詢 ${validCount} 筆有效訂單（已成立／已變更）`;
+        }
+      } catch (err) {
+        if (progressBox) progressBox.style.display = 'none';
+        spinBtn.textContent = '查詢失敗';
+        msg.textContent = `查詢失敗：${err.message || err}`;
       }
-
-      spinBtn.disabled = remaining <= 0;
-      spinBtn.textContent = remaining > 0 ? '開始抽獎！' : '目前無剩餘次數';
-      msg.textContent = `已查詢 ${validCount} 筆有效訂單（已成立／已變更）`;
-    } catch (err) {
-      if (progressBox) progressBox.style.display = 'none';
-      spinBtn.textContent = '查詢失敗';
-      msg.textContent = `查詢失敗：${err.message || err}`;
-    }
-  };
-})();
+    };
+  })();
   // ====== 抽獎與旋轉動畫 ======
   function reoPickPrizeIndex() {
     const totalW = REO_PRIZES.reduce((s, p) => s + p.weight, 0);
