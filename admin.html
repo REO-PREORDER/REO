@@ -184,6 +184,7 @@
     <button onclick="switchAdminTab('groups')" id="btn-groups" style="background: #27272a; color: #a1a1aa; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; transition: 0.2s;">⚙️ 團務管理</button>
     <button onclick="switchAdminTab('orders')" id="btn-orders" style="background: #27272a; color: #a1a1aa; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; transition: 0.2s;">📋 所有訂單紀錄</button>
     <button onclick="switchAdminTab('splitBoard')" id="btn-splitBoard" style="background: #27272a; color: #a1a1aa; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; transition: 0.2s;">📦 拆團看板</button>
+    <button onclick="switchAdminTab('wheel')" id="btn-wheel" style="background: #27272a; color: #a1a1aa; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; transition: 0.2s;">🎡 轉盤紀錄</button>
 </div>
 
 <!-- ========================================== -->
@@ -337,6 +338,45 @@
   <script>
   let currentGroupMode = "create"; // 'create' 或 'edit'
 let allGroupsData = []; // 暫存所有團務原始資料
+
+<div id="tab-wheel" class="admin-tab-panel" style="display: none;">
+  <section id="reoWheelAdminSection" class="reo-admin-card" style="margin-top: 8px;">
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;">
+      <h2 style="margin: 0; font-size: 1.15rem;">滿額轉盤抽獎紀錄</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+        <input
+          id="reoWheelSearchInput"
+          type="text"
+          placeholder="搜尋手機 / Email / 獎項"
+          style="padding: 8px 10px; border: 1px solid #3f3f46; background: #18181b; color: #fff; border-radius: 8px;"
+        />
+        <button type="button" id="reoWheelReloadBtn" onclick="reoLoadWheelSpins()">重新整理</button>
+        <button type="button" id="reoWheelExportBtn" onclick="reoExportWheelSpinsCsv()">匯出 CSV</button>
+      </div>
+    </div>
+
+    <div id="reoWheelAdminStats" style="margin: 10px 0; color: #a1a1aa; font-size: 0.9rem;">
+      尚未載入
+    </div>
+
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+        <thead>
+          <tr style="border-bottom: 1px solid #3f3f46; text-align: left;">
+            <th style="padding: 8px;">ID</th>
+            <th style="padding: 8px;">查詢鍵（手機/Email）</th>
+            <th style="padding: 8px;">獎項</th>
+            <th style="padding: 8px;">當時累積金額</th>
+            <th style="padding: 8px;">抽獎時間</th>
+          </tr>
+        </thead>
+        <tbody id="reoWheelSpinsTbody">
+          <tr><td colspan="5" style="padding: 12px; color: #a1a1aa;">切到本分頁後載入...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
     
 // 🚀 建立新團務或儲存編輯內容
 async function submitGroupForm() {
@@ -1708,7 +1748,39 @@ async function exportManualFormatCSV() {
   }
 }
 window.exportManualFormatCSV = exportManualFormatCSV;
-    
+    (() => {
+  const prevSwitchAdminTab = window.switchAdminTab;
+  const TAB_KEYS = ['create', 'groups', 'orders', 'splitBoard', 'wheel'];
+
+  window.switchAdminTab = function reoSwitchAdminTab(tab) {
+    if (typeof prevSwitchAdminTab === 'function' && tab !== 'wheel') {
+      prevSwitchAdminTab(tab);
+      const wheelPanel = document.getElementById('tab-wheel');
+      const wheelBtn = document.getElementById('btn-wheel');
+      if (wheelPanel) wheelPanel.style.display = 'none';
+      if (wheelBtn) {
+        wheelBtn.style.background = '#27272a';
+        wheelBtn.style.color = '#a1a1aa';
+      }
+      return;
+    }
+
+    TAB_KEYS.forEach((key) => {
+      const panel = document.getElementById(`tab-${key}`);
+      const btn = document.getElementById(`btn-${key}`);
+      const active = key === tab;
+      if (panel) panel.style.display = active ? 'block' : 'none';
+      if (btn) {
+        btn.style.background = active ? '#2563eb' : '#27272a';
+        btn.style.color = active ? '#fff' : '#a1a1aa';
+      }
+    });
+
+    if (tab === 'wheel' && typeof window.reoLoadWheelSpins === 'function') {
+      window.reoLoadWheelSpins();
+    }
+  };
+})();
 // 簡易 CSV 匯出輔助函式 (自動加 UTF-8 BOM 避免 Excel 亂碼)
 function exportToCSV(dataArray, filename) {
     if (!dataArray.length) return;
