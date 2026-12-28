@@ -4351,40 +4351,95 @@ window.addEventListener('popstate', async (event) => {
     });
   }
 
-  // ====== 模擬查詢訂單（之後換成 fetch 後端 API / GAS） ======
-  function reoVerifyOrder() {
-    const val = document.getElementById('reoOrderId').value.trim();
-    const msg = document.getElementById('reoAuthMsg');
-    if (!val) {
-      msg.textContent = '請先輸入訂單編號或帳號';
-      return;
-    }
+  // ====== 前台訂單金額計算（僅計入「已成立」與「已變更」） ======
+const REO_VALID_STATUSES = new Set(['已成立', '已變更']);
 
-    // 這裡先用模擬金額示範（例如輸入什麼都先當作已消費 $1,250）
-    const mockOrderTotal = 1250;
-    const mockAlreadyPlayed = 0;
+function reoParseAmount(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  const cleaned = String(raw ?? '').replace(/[^\d.-]/g, '');
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
 
-    const earned = Math.min(Math.floor(mockOrderTotal / REO_THRESHOLD), REO_MAX_PLAYS);
-    reoRemainingPlays = Math.max(0, earned - mockAlreadyPlayed);
+function reoCalcOrderTotal(orders = []) {
+  if (!Array.isArray(orders)) return 0;
 
-    document.getElementById('reoProgressBox').style.display = 'block';
-    document.getElementById('reoTotalText').textContent = '$' + mockOrderTotal.toLocaleString();
-    document.getElementById('reoPlaysText').textContent = reoRemainingPlays;
+  // 若同一筆訂單有多筆紀錄（例如改單），用 order_id 留最新一筆避免重複加總
+  const deduped = new Map();
+  orders.forEach((order, idx) => {
+    const key = order.order_id ?? order.orderId ?? order.id ?? `row_${idx}`;
+    deduped.set(String(key), order);
+  });
 
-    const rem = mockOrderTotal % REO_THRESHOLD;
-    const pct = earned >= REO_MAX_PLAYS ? 100 : (rem / REO_THRESHOLD) * 100;
-    document.getElementById('reoBarFill').style.width = pct + '%';
-    document.getElementById('reoNextText').textContent =
-      earned >= REO_MAX_PLAYS
-        ? '已達本次活動抽獎次數上限！'
-        : `再湊 $${REO_THRESHOLD - rem} 就多 1 次抽獎機會！`;
+  let total = 0;
+  deduped.forEach((order) => {
+    const status = String(order.status ?? order.order_status ?? order.state ?? '').trim();
+    if (!REO_VALID_STATUSES.has(status)) return;
 
-    const spinBtn = document.getElementById('reoSpinBtn');
-    spinBtn.disabled = reoRemainingPlays <= 0;
-    spinBtn.textContent = reoRemainingPlays > 0 ? '開始抽獎！' : '目前無剩餘次數';
-    msg.textContent = `已驗證（示範模式）：${val}`;
+    const amount = reoParseAmount(
+      order.amount ?? order.total ?? order.orderTotal ?? order.finalAmount ?? 0
+    );
+    total += amount;
+  });
+
+  return total;
+}
+
+// ====== 替換原本的 reoVerifyOrder() ======
+function reoVerifyOrder() {
+  const val = document.getElementById('reoOrderId').value.trim();
+  const msg = document.getElementById('reoAuthMsg');
+  if (!val) {
+    msg.textContent = '請先輸入訂單編號或帳號';
+    return;
   }
 
+  // 1. 優先試著從前台現有全域變數抓訂單（沒有就退回示範資料）
+  const sourceOrders = Array.isArray(window.reoOrders)
+    ? window.reoOrders
+    : Array.isArray(window.orders)
+      ? window.orders
+      : [
+          { order_id: 'A001', status: '已成立', amount: 600 },
+          { order_id: 'A002', status: '已變更', amount: 650 },
+          { order_id: 'A003', status: '已取消', amount: 900 },
+        ];
+
+  // 若有比對到特定訂單編號/帳號就先過濾；沒比對到則用整份測試陣列
+  const matched = sourceOrders.filter((o) => {
+    const fields = [o.order_id, o.orderId, o.id, o.contact, o.buyer, o.account]
+      .filter(Boolean)
+      .map((s) => String(s).trim().toLowerCase());
+    return fields.includes(val.toLowerCase());
+  });
+
+  const targetOrders = matched.length > 0 ? matched : sourceOrders;
+  const orderTotal = reoCalcOrderTotal(targetOrders);
+  const alreadyPlayed = 0; // 若前台有記已抽次數可接在這裡
+
+  const earned = Math.min(Math.floor(orderTotal / REO_THRESHOLD), REO_MAX_PLAYS);
+  reoRemainingPlays = Math.max(0, earned - alreadyPlayed);
+
+  document.getElementById('reoProgressBox').style.display = 'block';
+  document.getElementById('reoTotalText').textContent = '$' + orderTotal.toLocaleString();
+  document.getElementById('reoPlaysText').textContent = reoRemainingPlays;
+
+  const rem = orderTotal % REO_THRESHOLD;
+  const pct = earned >= REO_MAX_PLAYS ? 100 : (rem / REO_THRESHOLD) * 100;
+  document.getElementById('reoBarFill').style.width = pct + '%';
+  document.getElementById('reoNextText').textContent =
+    earned >= REO_MAX_PLAYS
+      ? '已達本次活動抽獎次數上限！'
+      : `再湊 $${REO_THRESHOLD - rem} 就多 1 次抽獎機會！`;
+
+  const spinBtn = document.getElementById('reoSpinBtn');
+  spinBtn.disabled = reoRemainingPlays <= 0;
+  spinBtn.textContent = reoRemainingPlays > 0 ? '開始抽獎！' : '目前無剩餘次數';
+  msg.textContent =
+    matched.length > 0
+      ? `已套用訂單紀錄（已成立/已變更）：${val}`
+      : `查無完全相符單號，先以目前清單試算（已成立/已變更）`;
+}
   // ====== 抽獎與旋轉動畫 ======
   function reoPickPrizeIndex() {
     const totalW = REO_PRIZES.reduce((s, p) => s + p.weight, 0);
