@@ -3961,5 +3961,353 @@ window.addEventListener('popstate', async (event) => {
   }
 });
 </script>
+<!-- ========== REO代購 整合模組（滿額幸運轉盤 + 許願/反應）開始 ========== -->
+<div class="reo-fab-group">
+  <button type="button" class="reo-fab reo-fab-wheel" onclick="reoOpenModal('reoWheelModal')">
+    🎡 滿額轉盤
+  </button>
+  <button type="button" class="reo-fab reo-fab-wish" onclick="reoOpenModal('reoWishModal')">
+    💬 許願 / 反應
+  </button>
+</div>
+
+<!-- 1. 滿額幸運轉盤 Modal -->
+<div id="reoWheelModal" class="reo-modal-backdrop" onclick="reoCloseOnBackdrop(event, 'reoWheelModal')">
+  <div class="reo-modal-card">
+    <button type="button" class="reo-modal-close" onclick="reoCloseModal('reoWheelModal')">✕</button>
+    <h3 class="reo-title">REO代購 滿額幸運轉盤</h3>
+    <p class="reo-sub">單筆/累積滿 NT$500 可抽 1 次（上限 5 次）</p>
+
+    <!-- 訂單驗證區 -->
+    <div id="reoAuthBox" class="reo-auth-box">
+      <input type="text" id="reoOrderId" placeholder="輸入訂單編號或 IG/LINE 帳號" />
+      <button type="button" class="reo-btn-primary" onclick="reoVerifyOrder()">查詢抽獎資格</button>
+      <p id="reoAuthMsg" class="reo-hint"></p>
+    </div>
+
+    <!-- 資格進度條 -->
+    <div id="reoProgressBox" class="reo-progress-box" style="display:none;">
+      <div class="reo-progress-text">
+        <span>已累積：<strong id="reoTotalText">$0</strong></span>
+        <span>剩餘次數：<strong id="reoPlaysText">0</strong> 次</span>
+      </div>
+      <div class="reo-bar-bg">
+        <div id="reoBarFill" class="reo-bar-fill"></div>
+      </div>
+      <p id="reoNextText" class="reo-hint"></p>
+    </div>
+
+    <!-- 轉盤主體 -->
+    <div class="reo-wheel-wrap">
+      <div class="reo-pointer">▼</div>
+      <canvas id="reoWheelCanvas" width="320" height="320"></canvas>
+    </div>
+
+    <button type="button" id="reoSpinBtn" class="reo-spin-btn" onclick="reoSpin()" disabled>
+      請先查詢訂單資格
+    </button>
+
+    <div id="reoResultBox" class="reo-result-box" style="display:none;"></div>
+  </div>
+</div>
+
+<!-- 2. 許願 / 反應 Modal -->
+<div id="reoWishModal" class="reo-modal-backdrop" onclick="reoCloseOnBackdrop(event, 'reoWishModal')">
+  <div class="reo-modal-card">
+    <button type="button" class="reo-modal-close" onclick="reoCloseModal('reoWishModal')">✕</button>
+    <h3 class="reo-title">許願 / 問題反應</h3>
+    <div class="reo-tabs">
+      <button type="button" class="reo-tab active" onclick="reoSwitchWishType(this, 'wish')">我要許願</button>
+      <button type="button" class="reo-tab" onclick="reoSwitchWishType(this, 'feedback')">問題反應</button>
+    </div>
+    <form id="reoWishForm" onsubmit="reoSubmitWish(event)">
+      <input type="hidden" id="reoWishType" value="wish" />
+      <select id="reoWishCategory">
+        <option value="品項許願">品項許願</option>
+        <option value="加開團次">加開團次</option>
+        <option value="價格/資訊有誤">價格 / 資訊有誤</option>
+        <option value="其他">其他</option>
+      </select>
+      <input type="text" id="reoWishTitle" placeholder="標題或商品/角色名稱" required />
+      <textarea id="reoWishContent" rows="4" placeholder="詳細內容..." required></textarea>
+      <input type="text" id="reoWishContact" placeholder="聯絡方式（IG / LINE，選填）" />
+      <button type="submit" class="reo-btn-primary">送出</button>
+    </form>
+  </div>
+</div>
+
+<style>
+  .reo-fab-group {
+    position: fixed; right: 16px; bottom: 20px; z-index: 9990;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .reo-fab {
+    border: none; border-radius: 999px; padding: 10px 16px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+    transition: transform 0.15s ease;
+  }
+  .reo-fab:active { transform: scale(0.95); }
+  .reo-fab-wheel { background: #1E293B; color: #F8FAFC; }
+  .reo-fab-wish { background: #60A5FA; color: #FFFFFF; }
+
+  .reo-modal-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(2px);
+    align-items: center; justify-content: center; padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
+  }
+  .reo-modal-backdrop.open { display: flex; }
+  .reo-modal-card {
+    position: relative; background: #F8FAFC; color: #1E293B;
+    width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto;
+    border-radius: 16px; padding: 22px 20px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    box-sizing: border-box;
+  }
+  .reo-modal-close {
+    position: absolute; top: 12px; right: 12px; border: none;
+    background: #E2E8F0; color: #1E293B; width: 30px; height: 30px;
+    border-radius: 50%; cursor: pointer; font-weight: bold;
+  }
+  .reo-title { margin: 0 0 4px; font-size: 18px; text-align: center; }
+  .reo-sub { margin: 0 0 14px; font-size: 12px; color: #64748B; text-align: center; }
+
+  .reo-auth-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .reo-auth-box input, #reoWishForm input, #reoWishForm textarea, #reoWishForm select {
+    width: 100%; box-sizing: border-box; padding: 10px;
+    border: 1px solid #CBD5E1; border-radius: 8px; font-size: 14px;
+    background: #FFF; color: #1E293B;
+  }
+  .reo-btn-primary {
+    width: 100%; padding: 10px; border: none; border-radius: 8px;
+    background: #1E293B; color: #F8FAFC; font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  .reo-hint { margin: 2px 0 0; font-size: 12px; color: #475569; text-align: center; }
+
+  .reo-progress-box {
+    background: #FFF; border: 1px solid #E2E8F0; border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 12px;
+  }
+  .reo-progress-text {
+    display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;
+  }
+  .reo-bar-bg {
+    width: 100%; height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden;
+  }
+  .reo-bar-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #60A5FA, #1E293B);
+    transition: width 0.3s ease;
+  }
+
+  .reo-wheel-wrap {
+    position: relative; width: 280px; height: 280px; margin: 14px auto;
+  }
+  #reoWheelCanvas {
+    width: 100%; height: 100%; display: block;
+    border-radius: 50%; border: 4px solid #1E293B;
+    box-shadow: 0 6px 18px rgba(30, 41, 59, 0.18);
+  }
+  .reo-pointer {
+    position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+    font-size: 26px; color: #EF4444; z-index: 2;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  }
+  .reo-spin-btn {
+    width: 100%; padding: 12px; border: none; border-radius: 999px;
+    background: #60A5FA; color: #FFF; font-size: 15px; font-weight: 700;
+    cursor: pointer; margin-top: 6px;
+  }
+  .reo-spin-btn:disabled { background: #CBD5E1; color: #64748B; cursor: not-allowed; }
+  .reo-result-box {
+    margin-top: 12px; padding: 10px; border-radius: 10px;
+    background: #EFF6FF; border: 1px solid #93C5FD;
+    text-align: center; font-size: 14px; font-weight: 600; color: #1E3A8A;
+  }
+
+  .reo-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .reo-tab {
+    flex: 1; padding: 8px; border: 1px solid #CBD5E1; border-radius: 8px;
+    background: #FFF; color: #1E293B; cursor: pointer; font-weight: 600;
+  }
+  .reo-tab.active { background: #1E293B; color: #FFF; border-color: #1E293B; }
+  #reoWishForm { display: flex; flex-direction: column; gap: 10px; }
+</style>
+
+<script>
+  // ====== 設定區（之後串接後端或 GAS 改這裡） ======
+  const REO_THRESHOLD = 500; // 每滿 500 抽 1 次
+  const REO_MAX_PLAYS = 5;   // 最多 5 次
+  const REO_PRIZES = [
+    { label: '折價券 $50', color: '#1E293B', text: '#F8FAFC', weight: 15 },
+    { label: '免運券',     color: '#60A5FA', text: '#FFFFFF', weight: 10 },
+    { label: '贈品貼紙',   color: '#E2E8F0', text: '#1E293B', weight: 30 },
+    { label: '折價券 $20', color: '#94A3B8', text: '#FFFFFF', weight: 25 },
+    { label: '隨機小卡',   color: '#DBEAFE', text: '#1E3A8A', weight: 10 },
+    { label: '銘謝惠顧',   color: '#F1F5F9', text: '#64748B', weight: 10 },
+  ];
+
+  let reoRemainingPlays = 0;
+  let reoCurrentAngle = 0;
+  let reoIsSpinning = false;
+
+  // ====== 彈窗控制 ======
+  function reoOpenModal(id) {
+    document.getElementById(id).classList.add('open');
+    document.body.style.overflow = 'hidden';
+    if (id === 'reoWheelModal') reoDrawWheel();
+  }
+  function reoCloseModal(id) {
+    document.getElementById(id).classList.remove('open');
+    document.body.style.overflow = '';
+  }
+  function reoCloseOnBackdrop(e, id) {
+    if (e.target.id === id) reoCloseModal(id);
+  }
+
+  // ====== 畫轉盤 ======
+  function reoDrawWheel() {
+    const canvas = document.getElementById('reoWheelCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const cx = canvas.width / 2, cy = canvas.height / 2, r = cx - 4;
+    const slice = (2 * Math.PI) / REO_PRIZES.length;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    REO_PRIZES.forEach((p, i) => {
+      const start = reoCurrentAngle + i * slice;
+      const end = start + slice;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, start, end);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(start + slice / 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = p.text;
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(p.label, r - 18, 6);
+      ctx.restore();
+    });
+  }
+
+  // ====== 模擬查詢訂單（之後換成 fetch 後端 API / GAS） ======
+  function reoVerifyOrder() {
+    const val = document.getElementById('reoOrderId').value.trim();
+    const msg = document.getElementById('reoAuthMsg');
+    if (!val) {
+      msg.textContent = '請先輸入訂單編號或帳號';
+      return;
+    }
+
+    // 這裡先用模擬金額示範（例如輸入什麼都先當作已消費 $1,250）
+    const mockOrderTotal = 1250;
+    const mockAlreadyPlayed = 0;
+
+    const earned = Math.min(Math.floor(mockOrderTotal / REO_THRESHOLD), REO_MAX_PLAYS);
+    reoRemainingPlays = Math.max(0, earned - mockAlreadyPlayed);
+
+    document.getElementById('reoProgressBox').style.display = 'block';
+    document.getElementById('reoTotalText').textContent = '$' + mockOrderTotal.toLocaleString();
+    document.getElementById('reoPlaysText').textContent = reoRemainingPlays;
+
+    const rem = mockOrderTotal % REO_THRESHOLD;
+    const pct = earned >= REO_MAX_PLAYS ? 100 : (rem / REO_THRESHOLD) * 100;
+    document.getElementById('reoBarFill').style.width = pct + '%';
+    document.getElementById('reoNextText').textContent =
+      earned >= REO_MAX_PLAYS
+        ? '已達本次活動抽獎次數上限！'
+        : `再湊 $${REO_THRESHOLD - rem} 就多 1 次抽獎機會！`;
+
+    const spinBtn = document.getElementById('reoSpinBtn');
+    spinBtn.disabled = reoRemainingPlays <= 0;
+    spinBtn.textContent = reoRemainingPlays > 0 ? '開始抽獎！' : '目前無剩餘次數';
+    msg.textContent = `已驗證（示範模式）：${val}`;
+  }
+
+  // ====== 抽獎與旋轉動畫 ======
+  function reoPickPrizeIndex() {
+    const totalW = REO_PRIZES.reduce((s, p) => s + p.weight, 0);
+    let rand = Math.random() * totalW;
+    for (let i = 0; i < REO_PRIZES.length; i++) {
+      if (rand < REO_PRIZES[i].weight) return i;
+      rand -= REO_PRIZES[i].weight;
+    }
+    return 0;
+  }
+
+  function reoSpin() {
+    if (reoIsSpinning || reoRemainingPlays <= 0) return;
+    reoIsSpinning = true;
+    reoRemainingPlays -= 1;
+    document.getElementById('reoPlaysText').textContent = reoRemainingPlays;
+
+    const spinBtn = document.getElementById('reoSpinBtn');
+    const resultBox = document.getElementById('reoResultBox');
+    spinBtn.disabled = true;
+    resultBox.style.display = 'none';
+
+    const targetIndex = reoPickPrizeIndex();
+    const slice = (2 * Math.PI) / REO_PRIZES.length;
+    // 指針在正上方 (-PI/2)
+    const targetAngle = -Math.PI / 2 - (targetIndex * slice + slice / 2);
+    const extraRounds = 5 * 2 * Math.PI;
+    const finalAngle = reoCurrentAngle + extraRounds + ((targetAngle - reoCurrentAngle) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+
+    const startAngle = reoCurrentAngle;
+    const duration = 3500;
+    const startTime = performance.now();
+
+    function animate(now) {
+      const t = Math.min((now - startTime) / duration, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      reoCurrentAngle = startAngle + (finalAngle - startAngle) * ease;
+      reoDrawWheel();
+      if (t < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        reoIsSpinning = false;
+        const prize = REO_PRIZES[targetIndex];
+        resultBox.style.display = 'block';
+        resultBox.textContent = `🎉 恭喜獲得：${prize.label}`;
+        spinBtn.disabled = reoRemainingPlays <= 0;
+        spinBtn.textContent = reoRemainingPlays > 0 ? '再抽一次！' : '次數已用完';
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+
+  // ====== 許願 / 反應表單 ======
+  function reoSwitchWishType(btn, type) {
+    document.querySelectorAll('.reo-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('reoWishType').value = type;
+  }
+
+  function reoSubmitWish(e) {
+    e.preventDefault();
+    const payload = {
+      type: document.getElementById('reoWishType').value,
+      category: document.getElementById('reoWishCategory').value,
+      title: document.getElementById('reoWishTitle').value.trim(),
+      content: document.getElementById('reoWishContent').value.trim(),
+      contact: document.getElementById('reoWishContact').value.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    console.log('REO 許願/反應資料：', payload);
+    // 之後在這裡用 fetch() 送到後台 API 或 Google Apps Script
+    alert('已收到你的' + (payload.type === 'wish' ? '許願' : '反應') + '，謝謝！');
+    e.target.reset();
+    reoCloseModal('reoWishModal');
+  }
+</script>
+<!-- ========== REO代購 整合模組 結束 ========== -->
 </body>
 </html>
