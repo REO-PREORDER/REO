@@ -4319,36 +4319,68 @@ window.addEventListener('popstate', async (event) => {
     if (e.target.id === id) reoCloseModal(id);
   }
 
-  // ====== 畫轉盤 ======
+  // ====== 畫轉盤（HiDPI 清晰版） ======
   function reoDrawWheel() {
     const canvas = document.getElementById('reoWheelCanvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const cx = canvas.width / 2, cy = canvas.height / 2, r = cx - 4;
+
+    // 以 CSS 顯示尺寸為準（沒設就退回 320）
+    const rect = canvas.getBoundingClientRect();
+    const cssSize = Math.max(240, Math.round(rect.width || canvas.width || 320));
+    const dpr = Math.min(window.devicePixelRatio || 1, 3); // 上限 3x 避免記憶體過大
+
+    // 只有在尺寸或 dpr 變更時才重設實體畫素，避免多餘重繪
+    const targetW = Math.round(cssSize * dpr);
+    const targetH = Math.round(cssSize * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const cx = cssSize / 2;
+    const cy = cssSize / 2;
+    const r = cx - 6;
     const slice = (2 * Math.PI) / REO_PRIZES.length;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, cssSize, cssSize);
+
     REO_PRIZES.forEach((p, i) => {
       const start = reoCurrentAngle + i * slice;
       const end = start + slice;
+
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, r, start, end);
+      ctx.closePath();
       ctx.fillStyle = p.color;
       ctx.fill();
-      ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineJoin = 'round';
       ctx.stroke();
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(start + slice / 2);
       ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = p.text;
-      ctx.font = 'bold 16px sans-serif';
-      ctx.fillText(p.label, r - 18, 6);
+      ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif';
+      ctx.fillText(p.label, r - 14, 0);
       ctx.restore();
     });
+
+    // 外框圓環收邊
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#0F172A';
+    ctx.stroke();
   }
 
   (() => {
